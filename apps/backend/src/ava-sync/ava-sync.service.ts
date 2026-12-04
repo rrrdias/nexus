@@ -55,15 +55,28 @@ export class AvaSyncService implements OnModuleInit {
   private isAutoSyncRunning = false;
   private readonly activeSyncs = new Set<string>();
   private readonly lastAttTriggerMap = new Map<string, number>();
-  private static readonly ATT_COOLDOWN_MS = 55 * 60 * 1000; // 55 minutos de proteção contra disparo concorrente de SQL Adiado
+  private static readonly ATT_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 horas de proteção contra disparo concorrente de SQL Adiado
+  private static readonly ATT_COOLDOWN_SECONDS = 2 * 60 * 60;
 
   constructor(
     @Inject(DB_CONNECTION) private readonly db: PostgresJsDatabase<any>,
     @Optional() private readonly cacheService?: CacheService,
   ) {}
 
-  @Cron(process.env.AVA_SYNC_CRON || '0 0 * * * *')
+  @Cron(process.env.AVA_SYNC_CRON || '0 0 */2 * * *')
   async handleScheduledAvaSync() {
+    const isCronEnabled =
+      process.env.ENABLE_AVA_SYNC_CRON === 'true' ||
+      (process.env.NODE_ENV === 'production' &&
+        process.env.ENABLE_AVA_SYNC_CRON !== 'false');
+
+    if (!isCronEnabled) {
+      this.logger.debug(
+        '[AUTO-SYNC] Cron automático desativado fora de produção (defina ENABLE_AVA_SYNC_CRON=true para habilitar).',
+      );
+      return;
+    }
+
     if (this.isAutoSyncRunning) {
       this.logger.warn(
         '[AUTO-SYNC] Ciclo automático de sincronização AVA já está em execução. Ignorando disparo sobreposto.',
@@ -74,7 +87,7 @@ export class AvaSyncService implements OnModuleInit {
     this.isAutoSyncRunning = true;
     const startTime = Date.now();
     this.logger.log(
-      '[AUTO-SYNC] Iniciando sincronização automática em background do AVA (ciclo de 60 min)...',
+      '[AUTO-SYNC] Iniciando sincronização automática em background do AVA (ciclo de 2h)...',
     );
 
     const tasks = [
@@ -453,8 +466,17 @@ export class AvaSyncService implements OnModuleInit {
     if (!attUrl) return false;
 
     const key = `${institution.toLowerCase()}_${label.toLowerCase()}`;
-    const lastTriggered = this.lastAttTriggerMap.get(key) || 0;
+    const cacheKey = `moodle:att:cooldown:${key}`;
     const now = Date.now();
+
+    let lastTriggered = this.lastAttTriggerMap.get(key) || 0;
+    if (this.cacheService) {
+      const cachedTs = await this.cacheService.get<number>(cacheKey);
+      if (typeof cachedTs === 'number' && cachedTs > lastTriggered) {
+        lastTriggered = cachedTs;
+      }
+    }
+
     if (now - lastTriggered < AvaSyncService.ATT_COOLDOWN_MS) {
       const remainingMin = Math.ceil(
         (AvaSyncService.ATT_COOLDOWN_MS - (now - lastTriggered)) / 60000,
@@ -467,6 +489,13 @@ export class AvaSyncService implements OnModuleInit {
 
     try {
       this.lastAttTriggerMap.set(key, now);
+      if (this.cacheService) {
+        await this.cacheService.set(
+          cacheKey,
+          now,
+          AvaSyncService.ATT_COOLDOWN_SECONDS,
+        );
+      }
       console.log(
         `[MOODLE] Disparando comando de atualização de SQL Adiado para ${institution} (${label}): ${attUrl}`,
       );

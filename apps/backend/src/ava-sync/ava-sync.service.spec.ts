@@ -82,4 +82,63 @@ describe('AvaSyncService (Moodle Sync & Deduplication)', () => {
     // 1) UPDATE ava_progress_report SET enrolment_status = 'Cancelado', 2) INSERT INTO ava_consolidated_report ... ON CONFLICT DO UPDATE, 3) UPDATE tutoria_engajamento_aluno SET enrolment_status
     expect(db.execute).toHaveBeenCalledTimes(3);
   });
+
+  it('should enforce 2h distributed cooldown via CacheService on triggerMoodleUpdate', async () => {
+    const mockCache: any = {
+      get: jest
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(Date.now()),
+      set: jest.fn().mockResolvedValue(undefined),
+    };
+    const serviceWithCache = new AvaSyncService(db, mockCache);
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200 });
+    global.fetch = fetchMock as any;
+
+    const first = await serviceWithCache.triggerMoodleUpdate(
+      'ead',
+      'http://fake-moodle/att',
+      'Notas',
+    );
+    expect(first).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mockCache.set).toHaveBeenCalledWith(
+      'moodle:att:cooldown:ead_notas',
+      expect.any(Number),
+      7200,
+    );
+
+    // Simula outra instância (mapa em memória vazio) lendo o cooldown do Redis
+    const anotherInstance = new AvaSyncService(db, mockCache);
+    const second = await anotherInstance.triggerMoodleUpdate(
+      'ead',
+      'http://fake-moodle/att',
+      'Notas',
+    );
+    expect(second).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('should skip automatic cron outside production unless ENABLE_AVA_SYNC_CRON=true', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevEnableCron = process.env.ENABLE_AVA_SYNC_CRON;
+    try {
+      process.env.NODE_ENV = 'development';
+      delete process.env.ENABLE_AVA_SYNC_CRON;
+      const syncGradesSpy = jest.spyOn(service, 'syncGrades');
+      const syncProgressSpy = jest.spyOn(service, 'syncProgress');
+
+      await service.handleScheduledAvaSync();
+
+      expect(syncGradesSpy).not.toHaveBeenCalled();
+      expect(syncProgressSpy).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+      if (prevEnableCron === undefined) {
+        delete process.env.ENABLE_AVA_SYNC_CRON;
+      } else {
+        process.env.ENABLE_AVA_SYNC_CRON = prevEnableCron;
+      }
+    }
+  });
 });
