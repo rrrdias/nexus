@@ -611,4 +611,48 @@ describe('SchedulingService (createOption stability test, RBAC, Periods & Profil
       expect(formatExamDatePtBr(undefined)).toBe('');
     });
   });
+
+  describe('listBookings global status counters', () => {
+    it('should return total counts for presente, ausente and cancelado across all filtered records', async () => {
+      db.limit.mockReturnValueOnce(db);
+      db.offset = jest.fn().mockResolvedValueOnce([
+        {
+          id: 'b-1',
+          matricula: '2026001',
+          descricao: 'Prova',
+          status: 'ativo',
+          periodo: '2026-2',
+          data: '2026-12-10',
+          createdAt: new Date('2026-12-01T10:00:00Z'),
+          hora: '09:00',
+          localId: 'loc-1',
+          localNome: 'Polo Central',
+        },
+      ]);
+      // Segunda consulta paralela (count + contadores por status)
+      db.where
+        .mockReturnValueOnce(db)
+        .mockResolvedValueOnce([
+          { count: 120, presente: 45, ausente: 12, cancelado: 8 },
+        ]);
+      jest
+        .spyOn(service as any, 'enrichBookingsWithStudentInfo')
+        .mockResolvedValueOnce([
+          { id: 'b-1', matricula: '2026001', status: 'ativo' },
+        ]);
+
+      const result = await service.listBookings({
+        periodo: '2026-2',
+        page: 1,
+        size: 15,
+      });
+
+      expect(result.total_records).toBe(120);
+      expect(result.counts).toEqual({
+        presente: 45,
+        ausente: 12,
+        cancelado: 8,
+      });
+    });
+  });
 });

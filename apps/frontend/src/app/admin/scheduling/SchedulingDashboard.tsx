@@ -1,12 +1,12 @@
 "use client"
 
-import React, { useState, useEffect, useMemo } from "react"
+import React, { useState, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -14,10 +14,6 @@ import {
   concludeBooking, 
   markAbsentBooking, 
   cancelBooking, 
-  getStudentProfile, 
-  getOptions, 
-  createBooking,
-  importBookings,
   getBookings
 } from "@/app/actions/scheduling"
 import {
@@ -38,7 +34,6 @@ import {
   UserCheck, 
   UserX, 
   FileSpreadsheet, 
-  PlusCircle, 
   RefreshCw, 
   User, 
   BookOpen, 
@@ -46,17 +41,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Printer,
-  AlertCircle,
   X
 } from "lucide-react"
 import { AttendanceListDialog } from "./AttendanceListDialog"
-import { ExamDateCalendar } from "./ExamDateCalendar"
-import {
-  calculateDatesStatus,
-  filterValidStartSlots,
-  normalizeDateStr,
-  getExamEndTime
-} from "@/lib/scheduling-utils"
+import { getExamEndTime } from "@/lib/scheduling-utils"
 
 export function SchedulingDashboard({ 
   locals, 
@@ -86,31 +74,13 @@ export function SchedulingDashboard({
     total_records: initialBookings.total_records || 0,
     total_pages: initialBookings.total_pages || 1,
     page: initialBookings.page || 1,
-    size: initialBookings.size || 15
+    size: initialBookings.size || 15,
+    counts: initialBookings.counts || { presente: 0, ausente: 0, cancelado: 0 }
   })
   
   // Loading & Alert state
   const [loading, setLoading] = useState(false)
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | null }>({ message: "", type: null })
-
-  // Booking Modal States
-  const [isModalOpen, setIsModalOpen] = useState(false)
-  const [modalMatricula, setModalMatricula] = useState("")
-  const [modalPeriodo, setModalPeriodo] = useState(defaultPeriod)
-  const [studentProfile, setStudentProfile] = useState<any>(null)
-  const [profileLoading, setProfileLoading] = useState(false)
-  
-  const [selectedLocal, setSelectedLocal] = useState("")
-  const [selectedDate, setSelectedDate] = useState("")
-  const [poloOptions, setPoloOptions] = useState<any[]>([])
-  const [poloOptionsLoading, setPoloOptionsLoading] = useState(false)
-  const [selectedSlotId, setSelectedSlotId] = useState("")
-  const [submittingBooking, setSubmittingBooking] = useState(false)
-  const [modalError, setModalError] = useState<string>("")
-
-  // Import states
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false)
-  const [importing, setImporting] = useState(false)
 
   // Attendance list modal state
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false)
@@ -155,7 +125,8 @@ export function SchedulingDashboard({
           total_records: result.total_records,
           total_pages: result.total_pages,
           page: result.page,
-          size: result.size
+          size: result.size,
+          counts: result.counts || { presente: 0, ausente: 0, cancelado: 0 }
         })
       }
     } catch (err: any) {
@@ -260,136 +231,11 @@ export function SchedulingDashboard({
     }
   }
 
-  // Handle student profile hydration in booking form
-  const handleSearchStudent = async () => {
-    if (!modalMatricula.trim()) {
-      setModalError("Digite a matrícula do estudante.")
-      showToast("Digite a matrícula do estudante.", "error")
-      return
-    }
-    setProfileLoading(true)
-    setStudentProfile(null)
-    setSelectedLocal("")
-    setSelectedDate("")
-    setPoloOptions([])
-    setSelectedSlotId("")
-    setModalError("")
-    try {
-      const res = await getStudentProfile(modalMatricula, modalPeriodo)
-      if (!res.success || !res.data) {
-        const errMsg = res.error || "Estudante não encontrado no banco sincronizado."
-        setModalError(errMsg)
-        showToast(errMsg, "error")
-        return
-      }
-      setStudentProfile(res.data)
-      showToast(`Estudante ${res.data.nome} carregado com sucesso!`, "success")
-    } catch (err: any) {
-      const errMsg = err.message || "Estudante não encontrado no banco sincronizado."
-      setModalError(errMsg)
-      showToast(errMsg, "error")
-    } finally {
-      setProfileLoading(false)
-    }
-  }
-
-  // Load all polo options whenever campus selection changes
-  useEffect(() => {
-    if (!selectedLocal) {
-      setPoloOptions([])
-      setSelectedDate("")
-      setSelectedSlotId("")
-      return
-    }
-    const loadPoloOptions = async () => {
-      setPoloOptionsLoading(true)
-      setSelectedDate("")
-      setSelectedSlotId("")
-      setModalError("")
-      try {
-        const options = await getOptions({ localId: selectedLocal })
-        setPoloOptions(Array.isArray(options) ? options : [])
-      } catch (err: any) {
-        showToast("Erro ao carregar opções do polo selecionado.", "error")
-        setPoloOptions([])
-      } finally {
-        setPoloOptionsLoading(false)
-      }
-    }
-    loadPoloOptions()
-  }, [selectedLocal])
-
-  const disciplinesCount = studentProfile?.totalDisciplinas || 1
-
-  // Compute interactive calendar status indicators for every date
-  const datesStatus = useMemo(() => {
-    return calculateDatesStatus(poloOptions, disciplinesCount)
-  }, [poloOptions, disciplinesCount])
-
-  // Filter valid starting timeslots for selected date
-  // Rule: only slots that can accommodate all consecutive disciplines with vacancies > 0 and are not in past
-  const availableSlots = useMemo(() => {
-    if (!selectedDate || !poloOptions.length) return []
-    const slotsOnDate = poloOptions.filter(
-      (opt) => normalizeDateStr(opt.data) === selectedDate
-    )
-    return filterValidStartSlots(
-      slotsOnDate,
-      disciplinesCount,
-      selectedDate
-    )
-  }, [selectedDate, poloOptions, disciplinesCount])
-
-  // Reset selected slot when selected date changes
-  useEffect(() => {
-    setSelectedSlotId("")
-  }, [selectedDate])
-
-  const handleConfirmNewBooking = async () => {
-    if (!selectedSlotId) {
-      setModalError("Selecione um horário disponível para a prova.")
-      showToast("Selecione um horário disponível para a prova.", "error")
-      return
-    }
-    setSubmittingBooking(true)
-    setModalError("")
-    try {
-      const res = await createBooking({
-        opcaoId: selectedSlotId,
-        matricula: studentProfile?.matricula || modalMatricula.trim(),
-        periodo: modalPeriodo || defaultPeriod
-      })
-      if (res.success) {
-        showToast("Agendamento criado com sucesso!", "success")
-        setIsModalOpen(false)
-        // Reset modal inputs
-        setModalMatricula("")
-        setStudentProfile(null)
-        setSelectedLocal("")
-        setSelectedDate("")
-        setPoloOptions([])
-        setSelectedSlotId("")
-        setModalError("")
-        refreshData()
-      } else {
-        const errMsg = res.error || "Erro ao criar agendamento."
-        setModalError(errMsg)
-        showToast(errMsg, "error")
-      }
-    } catch (err: any) {
-      const errMsg = err.message || "Erro ao criar agendamento."
-      setModalError(errMsg)
-      showToast(errMsg, "error")
-    } finally {
-      setSubmittingBooking(false)
-    }
-  }
-
-  // Calculate quick metrics from full/current listing page
+  // Calculate quick metrics from full filtered dataset
   const totalBookings = meta.total_records
-  const totalPresent = bookingsData.filter((b: any) => b.status === "presente").length
-  const totalAbsent = bookingsData.filter((b: any) => b.status === "ausente").length
-  const totalCancelled = bookingsData.filter((b: any) => b.status === "cancelado").length
+  const totalPresent = meta.counts.presente
+  const totalAbsent = meta.counts.ausente
+  const totalCancelled = meta.counts.cancelado
 
   const handleExportCSV = () => {
     const filters: any = {}
@@ -403,132 +249,6 @@ export function SchedulingDashboard({
     Object.entries(filters).forEach(([k, v]) => params.append(k, String(v)))
     
     window.open(`/nexus/api/scheduling/export?${params.toString()}`)
-  }
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    setImporting(true)
-    const reader = new FileReader()
-    reader.onload = async (event) => {
-      try {
-        const text = event.target?.result as string
-        const lines = text.split('\n')
-        if (lines.length < 2) {
-          showToast("Arquivo vazio ou sem registros.", "error")
-          return
-        }
-
-        const parseCSVLine = (line: string, sep: string) => {
-          const result = []
-          let cur = ''
-          let inQuote = false
-          for (let i = 0; i < line.length; i++) {
-            const char = line[i]
-            if (inQuote) {
-              if (char === '"' && line[i+1] === '"') {
-                cur += '"'
-                i++
-              } else if (char === '"') {
-                inQuote = false
-              } else {
-                cur += char
-              }
-            } else {
-              if (char === '"') {
-                inQuote = true
-              } else if (char === sep) {
-                result.push(cur)
-                cur = ''
-              } else {
-                cur += char
-              }
-            }
-          }
-          result.push(cur)
-          return result.map(s => s.trim())
-        }
-
-        // Detect header row by scanning first 10 lines
-        let headerLineIdx = -1
-        let headersArr: string[] = []
-        let separator = ','
-
-        for (let i = 0; i < Math.min(10, lines.length); i++) {
-          const line = lines[i].trim()
-          if (!line) continue
-          
-          let sep = ','
-          if (line.includes(';')) sep = ';'
-          else if (line.includes('\t')) sep = '\t'
-
-          // normalize to remove accents and spaces
-          const arr = parseCSVLine(line, sep).map(h => 
-            h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, "").replace(/[\s"']/g, '')
-          )
-          
-          if (arr.some(h => h.includes('matricula')) && arr.some(h => h.includes('polo') || h.includes('campus'))) {
-            headerLineIdx = i
-            headersArr = arr
-            separator = sep
-            break
-          }
-        }
-
-        if (headerLineIdx === -1) {
-          showToast("Colunas 'Matricula' ou 'Polo'/'Campus' não encontradas no cabeçalho.", "error")
-          return
-        }
-        
-        const idxMatricula = headersArr.findIndex(h => h.includes('matricula'))
-        const idxCampus = headersArr.findIndex(h => h.includes('polo') || h.includes('campus'))
-        const idxData = headersArr.findIndex(h => h === 'data' || h.includes('dataprova'))
-        const idxHoraInicio = headersArr.findIndex(h => h.includes('horainicio') || h === 'hora')
-        const idxStatus = headersArr.findIndex(h => h === 'status')
-        const idxDisciplinas = headersArr.findIndex(h => h.includes('disciplinas'))
-        const idxPeriodo = headersArr.findIndex(h => h === 'periodo')
-
-        const rows = []
-        for (let i = headerLineIdx + 1; i < lines.length; i++) {
-          const line = lines[i].trim()
-          if (!line) continue
-          
-          const rowArr = parseCSVLine(line, separator)
-          
-          if (rowArr.length >= Math.max(idxMatricula, idxCampus)) {
-            rows.push({
-              matricula: rowArr[idxMatricula],
-              campus: rowArr[idxCampus],
-              dataProva: idxData !== -1 ? rowArr[idxData] : '',
-              horaInicio: idxHoraInicio !== -1 ? rowArr[idxHoraInicio] : '',
-              periodo: idxPeriodo !== -1 && rowArr[idxPeriodo] ? rowArr[idxPeriodo] : periodo, // Fallback to selected period
-              status: idxStatus !== -1 && rowArr[idxStatus] ? rowArr[idxStatus] : 'Ativo',
-              disciplinas: idxDisciplinas !== -1 ? rowArr[idxDisciplinas] : ''
-            })
-          }
-        }
-
-        if (rows.length === 0) {
-          showToast("Nenhum dado válido encontrado no arquivo CSV. Verifique as colunas.", "error")
-          return
-        }
-
-        const res = await importBookings(rows)
-        if (res.success && res.data) {
-          showToast(`Importação concluída! Registros processados: ${res.data.imported}. Falhas: ${res.data.errors}.`, "success")
-          setIsImportModalOpen(false)
-          refreshData()
-        } else {
-          showToast(res.error || "Erro ao importar arquivo.", "error")
-        }
-      } catch (err: any) {
-        showToast(err.message || "Erro ao importar arquivo.", "error")
-      } finally {
-        setImporting(false)
-      }
-    }
-    reader.readAsText(file)
   }
 
   return (
@@ -564,357 +284,6 @@ export function SchedulingDashboard({
           >
             <Printer className="w-4 h-4 text-navy" /> Lista de Presença
           </Button>
-
-          <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
-            <DialogTrigger render={<Button variant="outline" className="border-gray-300 hover:bg-gray-50 text-navy gap-2" />}>
-              <RefreshCw className="w-4 h-4 text-navy" /> Importar CSV
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden border border-slate-200/90 shadow-2xl rounded-2xl bg-white">
-              {/* Header Fixo */}
-              <div className="px-6 pt-5 pb-4 border-b border-slate-100 flex items-center justify-between bg-white select-none">
-                <div className="flex items-center gap-3.5 pr-8">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-navy shrink-0 shadow-xs">
-                    <FileSpreadsheet className="w-5 h-5 text-navy" />
-                  </div>
-                  <div>
-                    <DialogTitle className="text-lg font-bold text-navy tracking-tight">
-                      Importar Agendamentos
-                    </DialogTitle>
-                    <p className="text-xs text-[#5F6775] mt-0.5">
-                      Sincronize agendamentos em lote a partir de uma planilha CSV.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Corpo */}
-              <div className="px-6 py-5 space-y-4">
-                <p className="text-xs text-[#5F6775] leading-relaxed">
-                  Selecione um arquivo CSV gerado pelo sistema legado ou pelo próprio Nexus para sincronizar e atualizar os agendamentos na base de dados atual.
-                </p>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-navy uppercase tracking-wider flex items-center gap-1.5">
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-slate-400" />
-                    Arquivo CSV <span className="text-red-500">*</span>
-                  </Label>
-                  <Input 
-                    type="file" 
-                    accept=".csv"
-                    disabled={importing}
-                    onChange={handleFileUpload}
-                    className="h-10 rounded-xl border-slate-200 bg-white px-3 text-sm text-slate-800 focus:border-green-dark focus:ring-2 focus:ring-green-500/20 transition-all shadow-xs p-1.5 cursor-pointer file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-navy/10 file:text-navy hover:file:bg-navy/20"
-                  />
-                </div>
-                {importing && (
-                  <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-navy font-semibold animate-pulse">
-                    <RefreshCw className="w-4 h-4 animate-spin text-green-dark shrink-0" />
-                    <span>Importando e sincronizando registros...</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Rodapé */}
-              <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-100 flex items-center justify-end gap-2.5 select-none">
-                <Button 
-                  type="button"
-                  variant="outline" 
-                  onClick={() => setIsImportModalOpen(false)}
-                  className="border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium px-4 h-9 rounded-xl transition-all cursor-pointer"
-                >
-                  Fechar
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-          
-          <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-            <DialogTrigger render={<Button className="bg-green-dark hover:bg-green-brand text-white gap-2" />}>
-              <PlusCircle className="w-4 h-4" /> Novo Agendamento
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-xl md:max-w-2xl lg:max-w-3xl p-0 gap-0 overflow-hidden border border-slate-200/90 shadow-2xl rounded-2xl bg-white">
-              {/* Header Fixo */}
-              <div className="px-6 pt-5 pb-4 border-b border-slate-100 flex items-center justify-between bg-white select-none">
-                <div className="flex items-center gap-3.5 pr-8">
-                  <div className="w-10 h-10 rounded-xl bg-green-50 border border-green-100 flex items-center justify-center text-green-dark shrink-0 shadow-xs">
-                    <Calendar className="w-5 h-5 text-green-dark" />
-                  </div>
-                  <div>
-                    <DialogTitle className="text-lg font-bold text-navy tracking-tight">
-                      Novo Agendamento de Prova
-                    </DialogTitle>
-                    <p className="text-xs text-[#5F6775] mt-0.5">
-                      Localize o discente pelo número de matrícula e reserve o polo e horário desejados.
-                    </p>
-                  </div>
-                </div>
-              </div>
-              
-              {/* Corpo Rolável */}
-              <div className="px-6 py-5 max-h-[calc(85vh-140px)] overflow-y-auto overflow-x-hidden space-y-5 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200 hover:[&::-webkit-scrollbar-thumb]:bg-slate-300">
-                {/* Inline Error Alert inside modal */}
-                {modalError && (
-                  <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between gap-2 animate-in fade-in">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-                      <span>{modalError}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setModalError("")}
-                      className="text-red-500 hover:text-red-800 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-
-                {/* 1. Student Fetch */}
-                <div className="space-y-2">
-                  <Label className="text-xs font-bold text-navy uppercase tracking-wider flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-slate-400" />
-                    Localizar Aluno por Matrícula <span className="text-red-500">*</span>
-                  </Label>
-                  <div className="flex gap-2">
-                    <Input 
-                      placeholder="Digite a Matrícula do Aluno" 
-                      value={modalMatricula}
-                      onChange={(e) => {
-                        setModalMatricula(e.target.value)
-                        if (modalError) setModalError("")
-                      }}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSearchStudent(); } }}
-                      className="h-10 rounded-xl border-slate-200 bg-white px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-green-dark focus:ring-2 focus:ring-green-500/20 transition-all shadow-xs flex-1"
-                    />
-                    <select
-                      className="h-10 text-xs border border-slate-200 rounded-xl px-3 bg-white text-slate-800 focus:outline-none focus:border-green-dark focus:ring-2 focus:ring-green-500/20 transition-all shadow-xs"
-                      value={modalPeriodo}
-                      onChange={(e) => setModalPeriodo(e.target.value)}
-                    >
-                      {availablePeriods.map((p) => (
-                        <option key={p} value={p}>
-                          {p.includes("-") ? p.replace("-", "/") : p}
-                        </option>
-                      ))}
-                    </select>
-                    <Button 
-                      type="button"
-                      onClick={handleSearchStudent}
-                      disabled={profileLoading}
-                      className="bg-navy hover:bg-navy-light text-white font-bold h-10 px-4 rounded-xl shadow-xs shrink-0 transition-all cursor-pointer"
-                    >
-                      {profileLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-                      <span className="hidden sm:inline sm:ml-1.5">Buscar</span>
-                    </Button>
-                  </div>
-                </div>
-
-                {/* 2. Hydrated Profile Details */}
-                {studentProfile && (
-                  <div className="bg-slate-50/90 rounded-2xl p-4 md:p-5 border border-slate-200/80 space-y-3.5 shadow-2xs animate-in fade-in">
-                    <div className="flex items-start gap-3.5">
-                      <div className="w-11 h-11 rounded-xl bg-navy text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
-                        {studentProfile.nome?.slice(0, 2).toUpperCase()}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <p className="font-bold text-navy text-sm truncate">{studentProfile.nome}</p>
-                          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                            {studentProfile.modalidade || "Graduação EaD"}
-                          </Badge>
-                        </div>
-                        <p className="text-xs text-[#5F6775] truncate mt-0.5">{studentProfile.email}</p>
-                        {studentProfile.telefone && (
-                          <p className="text-xs text-[#5F6775] mt-0.5 font-mono">📞 {studentProfile.telefone}</p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="border-t border-slate-200/80 pt-3">
-                      <p className="text-xs font-bold text-navy uppercase tracking-wider flex items-center gap-1.5 mb-2">
-                        <BookOpen className="w-3.5 h-3.5 text-green-dark" /> Disciplinas Regulares ({studentProfile.totalDisciplinas})
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {studentProfile.disciplinas.map((disc: string, idx: number) => (
-                          <Badge key={idx} variant="outline" className="text-[10px] bg-white border-navy/20 text-navy font-semibold py-0.5 px-2 rounded-lg">
-                            {disc}
-                          </Badge>
-                        ))}
-                      </div>
-                      <p className="text-[11px] text-[#5F6775] italic mt-2.5">
-                        * Apenas disciplinas da categoria REGULARES são agendadas ({studentProfile.totalDisciplinas} bloco{studentProfile.totalDisciplinas !== 1 ? "s" : ""} consecutivo{studentProfile.totalDisciplinas !== 1 ? "s" : ""} de 30 min • {studentProfile.totalDisciplinas * 30} min no total).
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* 3. Slot Reservation Fields */}
-                {studentProfile && (
-                  <div className="space-y-4 pt-3 border-t border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold text-[#9AA0AC] uppercase tracking-wider">
-                        Opções de Agendamento
-                      </span>
-                      <div className="flex-1 h-[1px] bg-slate-100" />
-                    </div>
-                    
-                    {/* Campus Selector */}
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-bold text-navy uppercase tracking-wider flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                        Campus / Polo <span className="text-red-500">*</span>
-                      </Label>
-                      <select 
-                        className="w-full h-10 text-sm border border-slate-200 rounded-xl px-3 bg-white text-slate-800 focus:outline-none focus:border-green-dark focus:ring-2 focus:ring-green-500/20 transition-all shadow-xs cursor-pointer"
-                        value={selectedLocal}
-                        onChange={(e) => setSelectedLocal(e.target.value)}
-                      >
-                        <option value="">Selecione o polo...</option>
-                        {locals.map((l: any) => (
-                          <option key={l.id} value={l.id}>{l.nome}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Interactive Calendar with Vacancy Legend */}
-                    {selectedLocal && (
-                      <div className="space-y-2 pt-1 animate-in fade-in">
-                        <div className="flex items-center justify-between">
-                          <Label className="text-xs font-bold text-navy uppercase tracking-wider flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                            Data da Prova <span className="text-red-500">*</span>
-                          </Label>
-                          {selectedDate && (
-                            <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                              Data selecionada: {selectedDate.split("-").reverse().join("/")}
-                            </span>
-                          )}
-                        </div>
-
-                        {poloOptionsLoading ? (
-                          <div className="text-center py-10 text-xs text-[#9AA0AC] flex items-center justify-center gap-2 bg-slate-50 rounded-2xl border border-slate-100">
-                            <RefreshCw className="w-4 h-4 animate-spin text-navy" />
-                            Carregando calendário de datas e vagas do polo...
-                          </div>
-                        ) : (
-                          <ExamDateCalendar
-                            selectedDate={selectedDate}
-                            onSelectDate={(dt) => {
-                              setSelectedDate(dt)
-                              setModalError("")
-                            }}
-                            datesStatus={datesStatus}
-                            disciplinesCount={disciplinesCount}
-                          />
-                        )}
-                      </div>
-                    )}
-
-                    {/* 4. Filtered Valid Start Slots (accommodates all disciplines, not in past) */}
-                    {selectedLocal && selectedDate && (
-                      <div className="space-y-2 pt-2 animate-in fade-in">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                          <Label className="text-xs font-bold text-navy uppercase tracking-wider flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-slate-400" />
-                            Horários Iniciais Disponíveis <span className="text-red-500">*</span>
-                          </Label>
-                          <span className="text-[11px] text-[#5F6775]">
-                            Apenas horários com capacidade para {disciplinesCount} disciplina(s) ({disciplinesCount * 30} min)
-                          </span>
-                        </div>
-
-                        {availableSlots.length === 0 ? (
-                          <div className="p-4 bg-amber-50 border border-amber-200/80 rounded-xl text-amber-800 text-xs flex items-start gap-2.5 animate-in fade-in">
-                            <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-                            <div>
-                              <p className="font-bold">Nenhum horário inicial com capacidade suficiente para esta data</p>
-                              <p className="text-[11px] text-amber-700 mt-0.5">
-                                Não há sequência contínua de horários com vagas disponíveis para as {disciplinesCount} disciplinas do aluno ({disciplinesCount * 30} min) nesta data ou os horários já passaram hoje. Por favor, selecione outra data destacada em verde no calendário acima.
-                              </p>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto p-1 [scrollbar-width:thin]">
-                            {availableSlots.map((slot) => {
-                              const startTime = slot.hora?.slice(0, 5)
-                              const endTime = getExamEndTime(startTime, disciplinesCount)
-                              const isSelected = selectedSlotId === slot.id
-
-                              return (
-                                <button
-                                  key={slot.id}
-                                  type="button"
-                                  onClick={() => setSelectedSlotId(slot.id)}
-                                  className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
-                                    isSelected
-                                      ? "bg-navy text-white border-navy shadow-md ring-2 ring-navy/20 scale-[1.01]"
-                                      : "bg-white text-navy border-slate-200 hover:border-navy/40 hover:bg-slate-50 shadow-2xs"
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-1 w-full">
-                                    <span className="font-bold text-sm font-mono flex items-center gap-1">
-                                      <Clock className="w-3.5 h-3.5" /> {startTime}
-                                    </span>
-                                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                      isSelected ? "bg-white/20 text-white" : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                    }`}>
-                                      {slot.vagas} vaga{slot.vagas !== 1 ? "s" : ""}
-                                    </span>
-                                  </div>
-                                  <div className="mt-2 pt-2 border-t border-slate-100/60 flex items-center justify-between text-[11px]">
-                                    <span className={isSelected ? "text-white/80" : "text-slate-500"}>
-                                      Até {endTime}
-                                    </span>
-                                    <span className={`text-[10px] font-bold ${isSelected ? "text-white/90" : "text-navy"}`}>
-                                      {disciplinesCount * 30} min
-                                    </span>
-                                  </div>
-                                </button>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Rodapé Fixo */}
-              <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between gap-3 select-none">
-                <p className="text-[11px] text-[#9AA0AC] hidden sm:block">
-                  <span className="text-red-500 font-bold">*</span> Campos obrigatórios
-                </p>
-                <div className="flex items-center gap-2.5 ml-auto">
-                  <Button 
-                    type="button"
-                    variant="outline" 
-                    onClick={() => setIsModalOpen(false)}
-                    className="border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium px-4 h-9 rounded-xl transition-all cursor-pointer"
-                  >
-                    Cancelar
-                  </Button>
-                  <Button 
-                    type="button"
-                    onClick={handleConfirmNewBooking}
-                    disabled={submittingBooking || !selectedSlotId}
-                    className="bg-green-dark hover:bg-green-brand text-white font-bold px-5 h-9 rounded-xl shadow-sm gap-2 transition-all cursor-pointer active:scale-98 disabled:opacity-50"
-                  >
-                    {submittingBooking ? (
-                      <>
-                        <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Processando...</span>
-                      </>
-                    ) : (
-                      <>
-                        <PlusCircle className="w-4 h-4" />
-                        <span>Confirmar Agendamento</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-            </DialogContent>
-          </Dialog>
         </div>
       </div>
 
@@ -937,7 +306,7 @@ export function SchedulingDashboard({
             <div>
               <p className="text-[11px] font-bold text-[#9AA0AC] uppercase tracking-wider">Confirmados Presente</p>
               <h3 className="text-2xl font-extrabold text-blue mt-1">
-                {bookingsData.filter((b: any) => b.status === "presente").length}
+                {totalPresent}
               </h3>
             </div>
             <div className="w-10 h-10 rounded-xl bg-blue/10 text-blue flex items-center justify-center">
@@ -951,7 +320,7 @@ export function SchedulingDashboard({
             <div>
               <p className="text-[11px] font-bold text-[#9AA0AC] uppercase tracking-wider">Ausentes (Falta)</p>
               <h3 className="text-2xl font-extrabold text-amber mt-1">
-                {bookingsData.filter((b: any) => b.status === "ausente").length}
+                {totalAbsent}
               </h3>
             </div>
             <div className="w-10 h-10 rounded-xl bg-amber/10 text-amber flex items-center justify-center">
@@ -965,7 +334,7 @@ export function SchedulingDashboard({
             <div>
               <p className="text-[11px] font-bold text-[#9AA0AC] uppercase tracking-wider">Cancelados</p>
               <h3 className="text-2xl font-extrabold text-red mt-1">
-                {bookingsData.filter((b: any) => b.status === "cancelado").length}
+                {totalCancelled}
               </h3>
             </div>
             <div className="w-10 h-10 rounded-xl bg-red/10 text-red flex items-center justify-center">

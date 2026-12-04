@@ -1291,7 +1291,12 @@ export class SchedulingService implements OnModuleInit {
         .limit(size)
         .offset(offset),
       this.db
-        .select({ count: sql`count(*)` })
+        .select({
+          count: sql<number>`count(*)`,
+          presente: sql<number>`count(*) filter (where ${agendamentosMatricula.status} = 'presente')`,
+          ausente: sql<number>`count(*) filter (where ${agendamentosMatricula.status} = 'ausente')`,
+          cancelado: sql<number>`count(*) filter (where ${agendamentosMatricula.status} = 'cancelado')`,
+        })
         .from(agendamentosMatricula)
         .innerJoin(opcaos, eq(agendamentosMatricula.opcaoId, opcaos.id))
         .innerJoin(locals, eq(opcaos.localId, locals.id))
@@ -1308,6 +1313,11 @@ export class SchedulingService implements OnModuleInit {
       size,
       total_records: totalRecords,
       total_pages: totalPages,
+      counts: {
+        presente: Number(countResult?.presente || 0),
+        ausente: Number(countResult?.ausente || 0),
+        cancelado: Number(countResult?.cancelado || 0),
+      },
       data: bookings,
     };
   }

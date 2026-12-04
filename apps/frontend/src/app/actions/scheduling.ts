@@ -111,10 +111,10 @@ export async function getBookings(filters: {
     if (filters.size) params.append('size', String(filters.size));
 
     const res = await fetchFromApi(`/api/scheduling/bookings?${params.toString()}`, { method: 'GET' });
-    return res && res.data ? res : { data: [], total_records: 0, total_pages: 1, page: 1, size: 15 };
+    return res && res.data ? res : { data: [], total_records: 0, total_pages: 1, page: 1, size: 15, counts: { presente: 0, ausente: 0, cancelado: 0 } };
   } catch (err: any) {
     console.error('[getBookings Action Error]:', err?.message);
-    return { data: [], total_records: 0, total_pages: 1, page: 1, size: 15 };
+    return { data: [], total_records: 0, total_pages: 1, page: 1, size: 15, counts: { presente: 0, ausente: 0, cancelado: 0 } };
   }
 }
 
