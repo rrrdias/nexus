@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useEffect } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -57,7 +57,6 @@ export function SchedulingDashboard({
   availablePeriods?: string[],
   defaultPeriod?: string
 }) {
-  const router = useRouter()
   const searchParams = useSearchParams()
 
   // Filter States
@@ -108,24 +107,40 @@ export function SchedulingDashboard({
   }
 
   // Fetch updated data from API
-  const refreshData = async () => {
+  const refreshData = async (
+    targetPage?: number,
+    overrideFilters?: {
+      matricula?: string
+      localId?: string
+      periodo?: string
+      dataFiltro?: string
+      status?: string
+    },
+  ) => {
+    const activePage = targetPage ?? page
+    const activeMatricula = overrideFilters?.matricula ?? matricula
+    const activeLocalId = overrideFilters?.localId ?? localId
+    const activePeriodo = overrideFilters?.periodo ?? periodo
+    const activeData = overrideFilters?.dataFiltro ?? dataFiltro
+    const activeStatus = overrideFilters?.status ?? status
+
     setLoading(true)
     try {
-      const filters: any = { page, size: 15 }
-      if (matricula) filters.matricula = matricula
-      if (localId !== "all") filters.localId = localId
-      if (periodo) filters.periodo = periodo
-      if (dataFiltro) filters.data = dataFiltro
-      if (status !== "all") filters.status = status
+      const filters: any = { page: activePage, size: 15 }
+      if (activeMatricula) filters.matricula = activeMatricula
+      if (activeLocalId !== "all") filters.localId = activeLocalId
+      if (activePeriodo) filters.periodo = activePeriodo
+      if (activeData) filters.data = activeData
+      if (activeStatus !== "all") filters.status = activeStatus
 
       const result = await getBookings(filters)
       if (result) {
-        setBookingsData(result.data)
+        setBookingsData(Array.isArray(result.data) ? result.data : [])
         setMeta({
-          total_records: result.total_records,
-          total_pages: result.total_pages,
-          page: result.page,
-          size: result.size,
+          total_records: result.total_records ?? 0,
+          total_pages: result.total_pages ?? 1,
+          page: result.page ?? activePage,
+          size: result.size ?? 15,
           counts: result.counts || { presente: 0, ausente: 0, cancelado: 0 }
         })
       }
@@ -137,17 +152,34 @@ export function SchedulingDashboard({
   }
 
   useEffect(() => {
-    refreshData()
+    refreshData(page)
   }, [page])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    setPage(1)
-    refreshData()
+    if (page !== 1) {
+      setPage(1)
+    } else {
+      refreshData(1)
+    }
   }
 
   const handleClearFilters = () => {
-    window.location.href = "/admin/scheduling"
+    setMatricula("")
+    setLocalId("all")
+    setPeriodo(defaultPeriod)
+    setDataFiltro("")
+    setStatus("all")
+    if (page !== 1) {
+      setPage(1)
+    }
+    refreshData(1, {
+      matricula: "",
+      localId: "all",
+      periodo: defaultPeriod,
+      dataFiltro: "",
+      status: "all",
+    })
   }
 
   // Attendance actions
