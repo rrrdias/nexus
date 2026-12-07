@@ -655,4 +655,50 @@ describe('SchedulingService (createOption stability test, RBAC, Periods & Profil
       });
     });
   });
+
+  describe('createBooking unique constraint (23505) handling', () => {
+    it('should convert PostgreSQL 23505 unique constraint error into BadRequestException instead of 500', async () => {
+      jest.spyOn(service, 'getStudentProfile').mockResolvedValueOnce({
+        matricula: 'D2610307',
+        nome: 'Francisco Ferreira Rosa Neto',
+        totalDisciplinas: 1,
+        disciplinas: ['DESENVOLVIMENTO SOCIAL E SUSTENTABILIDADE'],
+      } as any);
+
+      // 1) existing check -> [], 2) opcao base -> valid slot, 3) locked slots -> valid slot
+      db.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: 'opt-1',
+          localId: 'loc-1',
+          data: new Date('2099-12-08T00:00:00.000Z'),
+          hora: '13:00',
+          vagas: 5,
+          status: true,
+        },
+      ]);
+      db.for = jest.fn().mockResolvedValueOnce([
+        {
+          id: 'opt-1',
+          localId: 'loc-1',
+          data: new Date('2099-12-08T00:00:00.000Z'),
+          hora: '13:00',
+          vagas: 5,
+          status: true,
+        },
+      ]);
+      db.returning = jest
+        .fn()
+        .mockRejectedValueOnce(
+          Object.assign(new Error('duplicate key value'), { code: '23505' }),
+        );
+
+      await expect(
+        service.createBooking({
+          opcaoId: 'opt-1',
+          matricula: 'D2610307',
+          periodo: '2026-2',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
 });

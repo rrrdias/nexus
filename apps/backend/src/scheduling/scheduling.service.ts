@@ -153,6 +153,7 @@ export class SchedulingService implements OnModuleInit {
         DO $$
         DECLARE
             r RECORD;
+            idx_def TEXT;
         BEGIN
             FOR r IN (
                 SELECT conname
@@ -163,10 +164,19 @@ export class SchedulingService implements OnModuleInit {
             ) LOOP
                 EXECUTE 'ALTER TABLE "agendamentos_matricula" DROP CONSTRAINT IF EXISTS ' || quote_ident(r.conname);
             END LOOP;
+
+            SELECT indexdef INTO idx_def
+            FROM pg_indexes
+            WHERE tablename = 'agendamentos_matricula'
+              AND indexname = 'unq_agendamento_matricula_periodo_ativo';
+
+            IF idx_def IS NOT NULL AND idx_def NOT ILIKE '%presente%' THEN
+                DROP INDEX IF EXISTS "unq_agendamento_matricula_periodo_ativo";
+            END IF;
         END $$;
         CREATE UNIQUE INDEX IF NOT EXISTS "unq_agendamento_matricula_periodo_ativo" 
           ON "agendamentos_matricula" ("matricula", "periodo") 
-          WHERE "deletedAt" IS NULL;
+          WHERE "deletedAt" IS NULL AND "status" IN ('ativo', 'presente', 'concluido');
       `);
       console.log(
         '[SchedulingService] Constraint de agendamentos atualizada para índice condicional (suporta reagendamento após cancelamento).',
@@ -705,7 +715,7 @@ export class SchedulingService implements OnModuleInit {
 
     // Execute pessimistic transactional slot reservation
     return this.db.transaction(async (tx) => {
-      // Check for already active booking
+      // Check for already active/concluded/present booking
       const existing = await tx
         .select()
         .from(agendamentosMatricula)
@@ -713,7 +723,11 @@ export class SchedulingService implements OnModuleInit {
           and(
             ilike(agendamentosMatricula.matricula, profile.matricula),
             eq(agendamentosMatricula.periodo, periodo),
-            eq(agendamentosMatricula.status, 'ativo'),
+            inArray(agendamentosMatricula.status, [
+              'ativo',
+              'presente',
+              'concluido',
+            ]),
             isNull(agendamentosMatricula.deletedAt),
           ),
         )
@@ -820,19 +834,30 @@ export class SchedulingService implements OnModuleInit {
       }
 
       // Insert scheduling entry
-      const [booking] = await tx
-        .insert(agendamentosMatricula)
-        .values({
-          opcaoId,
-          matricula,
-          descricao: profile.disciplinas.join(';'),
-          status: 'ativo',
-          periodo,
-          data: opcao.data,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .returning();
+      let booking: typeof agendamentosMatricula.$inferSelect;
+      try {
+        const [inserted] = await tx
+          .insert(agendamentosMatricula)
+          .values({
+            opcaoId,
+            matricula: profile.matricula || matricula,
+            descricao: profile.disciplinas.join(';'),
+            status: 'ativo',
+            periodo,
+            data: opcao.data,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .returning();
+        booking = inserted;
+      } catch (err: any) {
+        if (err?.code === '23505') {
+          throw new BadRequestException(
+            'O estudante já possui um agendamento ativo para este período.',
+          );
+        }
+        throw err;
+      }
 
       // Busca dados do polo/campus para envio de e-mail de confirmação
       const [localRecord] = await tx

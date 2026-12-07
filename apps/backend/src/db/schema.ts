@@ -439,7 +439,9 @@ export const agendamentosMatricula = pgTable(
   (t) => [
     uniqueIndex('unq_agendamento_matricula_periodo_ativo')
       .on(t.matricula, t.periodo)
-      .where(sql`"deletedAt" IS NULL`),
+      .where(
+        sql`"deletedAt" IS NULL AND "status" IN ('ativo', 'presente', 'concluido')`,
+      ),
     index('idx_agendamento_opcao').on(t.opcaoId),
     index('idx_agendamento_matricula').on(t.matricula),
     index('idx_agendamento_periodo_status').on(t.periodo, t.status),
