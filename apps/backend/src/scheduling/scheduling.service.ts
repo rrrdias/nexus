@@ -996,68 +996,81 @@ export class SchedulingService implements OnModuleInit {
     });
   }
 
-  async concludeBooking(id: string) {
+  private assertNotFutureBooking(
+    bookingData: Date | string,
+    bookingHora: string | null | undefined,
+    actionLabel: 'presença' | 'falta',
+  ): void {
+    const { dateStr: todayStr, currentMinutes } = getNowInSaoPaulo();
+    const slotDate =
+      bookingData instanceof Date ? bookingData : new Date(bookingData);
+    const slotDateStr = `${slotDate.getUTCFullYear()}-${String(slotDate.getUTCMonth() + 1).padStart(2, '0')}-${String(slotDate.getUTCDate()).padStart(2, '0')}`;
+
+    if (slotDateStr > todayStr) {
+      throw new BadRequestException(
+        `Não é possível marcar ${actionLabel} em agendamentos de datas futuras.`,
+      );
+    }
+
+    if (slotDateStr === todayStr && bookingHora) {
+      const timeStr = bookingHora.slice(0, 5);
+      const slotMinutes = parseTimeToMinutes(timeStr);
+      if (slotMinutes !== null && slotMinutes > currentMinutes) {
+        throw new BadRequestException(
+          `Não é possível marcar ${actionLabel} antes do horário agendado (${timeStr}).`,
+        );
+      }
+    }
+  }
+
+  private async updateAttendanceStatus(
+    id: string,
+    targetStatus: 'presente' | 'ausente',
+  ) {
     const [booking] = await this.db
-      .select()
+      .select({
+        id: agendamentosMatricula.id,
+        status: agendamentosMatricula.status,
+        data: agendamentosMatricula.data,
+        opcaoData: opcaos.data,
+        hora: opcaos.hora,
+      })
       .from(agendamentosMatricula)
+      .leftJoin(opcaos, eq(agendamentosMatricula.opcaoId, opcaos.id))
       .where(eq(agendamentosMatricula.id, id))
       .limit(1);
 
     if (!booking) throw new NotFoundException('Agendamento não encontrado.');
-    if (booking.status !== 'ativo')
-      throw new BadRequestException(
-        'Apenas agendamentos ativos podem ser concluídos.',
-      );
 
-    // Prevent future date check-ins
-    const bookingDate = new Date(booking.data);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (bookingDate > today) {
+    const actionVerb =
+      targetStatus === 'presente' ? 'concluídos' : 'marcados como ausentes';
+    if (booking.status !== 'ativo') {
       throw new BadRequestException(
-        'Não é possível marcar presença em agendamentos de datas futuras.',
+        `Apenas agendamentos ativos podem ser ${actionVerb}.`,
       );
     }
 
+    this.assertNotFutureBooking(
+      booking.opcaoData || booking.data,
+      booking.hora,
+      targetStatus === 'presente' ? 'presença' : 'falta',
+    );
+
     const [updated] = await this.db
       .update(agendamentosMatricula)
-      .set({ status: 'presente', updatedAt: new Date() })
+      .set({ status: targetStatus, updatedAt: new Date() })
       .where(eq(agendamentosMatricula.id, id))
       .returning();
 
     return updated;
   }
 
+  async concludeBooking(id: string) {
+    return this.updateAttendanceStatus(id, 'presente');
+  }
+
   async markAbsentBooking(id: string) {
-    const [booking] = await this.db
-      .select()
-      .from(agendamentosMatricula)
-      .where(eq(agendamentosMatricula.id, id))
-      .limit(1);
-
-    if (!booking) throw new NotFoundException('Agendamento não encontrado.');
-    if (booking.status !== 'ativo')
-      throw new BadRequestException(
-        'Apenas agendamentos ativos podem ser marcados como ausentes.',
-      );
-
-    // Prevent future date check-ins
-    const bookingDate = new Date(booking.data);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (bookingDate > today) {
-      throw new BadRequestException(
-        'Não é possível marcar falta em agendamentos de datas futuras.',
-      );
-    }
-
-    const [updated] = await this.db
-      .update(agendamentosMatricula)
-      .set({ status: 'ausente', updatedAt: new Date() })
-      .where(eq(agendamentosMatricula.id, id))
-      .returning();
-
-    return updated;
+    return this.updateAttendanceStatus(id, 'ausente');
   }
 
   // 5. Distinct Periods Query (Parallelized & Cached)

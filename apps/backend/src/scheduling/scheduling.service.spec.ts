@@ -701,4 +701,76 @@ describe('SchedulingService (createOption stability test, RBAC, Periods & Profil
       ).rejects.toThrow(BadRequestException);
     });
   });
+
+  describe('concludeBooking & markAbsentBooking future date/time guard', () => {
+    it('should forbid concludeBooking for a future date', async () => {
+      db.limit.mockResolvedValueOnce([
+        {
+          id: 'b-future-date',
+          status: 'ativo',
+          data: new Date('2099-12-08T00:00:00.000Z'),
+          opcaoData: new Date('2099-12-08T00:00:00.000Z'),
+          hora: '16:00',
+        },
+      ]);
+
+      await expect(service.concludeBooking('b-future-date')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('should forbid concludeBooking and markAbsentBooking on today when scheduled hora is in the future', async () => {
+      const spNow = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+
+      db.limit
+        .mockResolvedValueOnce([
+          {
+            id: 'b-today-future-hr',
+            status: 'ativo',
+            data: new Date(`${spNow}T00:00:00.000Z`),
+            opcaoData: new Date(`${spNow}T00:00:00.000Z`),
+            hora: '23:59',
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: 'b-today-future-hr-2',
+            status: 'ativo',
+            data: new Date(`${spNow}T00:00:00.000Z`),
+            opcaoData: new Date(`${spNow}T00:00:00.000Z`),
+            hora: '23:59',
+          },
+        ]);
+
+      await expect(
+        service.concludeBooking('b-today-future-hr'),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.markAbsentBooking('b-today-future-hr-2'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should allow concludeBooking when date is in the past', async () => {
+      db.limit.mockResolvedValueOnce([
+        {
+          id: 'b-past',
+          status: 'ativo',
+          data: new Date('2020-01-10T00:00:00.000Z'),
+          opcaoData: new Date('2020-01-10T00:00:00.000Z'),
+          hora: '10:00',
+        },
+      ]);
+      db.returning = jest
+        .fn()
+        .mockResolvedValueOnce([{ id: 'b-past', status: 'presente' }]);
+
+      const res = await service.concludeBooking('b-past');
+      expect(res).toMatchObject({ id: 'b-past', status: 'presente' });
+    });
+  });
 });
