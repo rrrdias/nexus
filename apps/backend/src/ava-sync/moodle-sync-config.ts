@@ -1,6 +1,9 @@
 export const EAD_GRADES_ACTIVE_REPORT_ID = '65';
 export const EAD_GRADES_LEGACY_REPORT_IDS = ['53'] as const;
 
+export const EAD_PROGRESS_ACTIVE_REPORT_ID = '66';
+export const EAD_PROGRESS_LEGACY_REPORT_IDS = ['48'] as const;
+
 export interface AvaMoodleSyncTask {
   name: string;
   type: 'grades' | 'progress';
@@ -40,17 +43,14 @@ function replaceReportIdInUrl(
   return updated;
 }
 
-/**
- * Resolve as URLs de Notas EaD preservando os tokens configurados no ambiente
- * e migrando automaticamente referências legadas (ID 53 -> ID 65) quando não
- * houver sobrescrita explícita via MOODLE_EAD_GRADES_REPORT_ID.
- */
-export function resolveMoodleEadGradesUrls(
-  env: NodeJS.ProcessEnv = process.env,
+function resolveMoodleEadUrls(
+  rawGet: string | undefined,
+  rawAtt: string | undefined,
+  rawExplicitId: string | undefined,
+  activeId: string,
+  legacyIds: readonly string[],
 ): { get: string | undefined; att: string | undefined } {
-  const rawGet = env.MOODLE_EAD_GRADES_GET_URL;
-  const rawAtt = env.MOODLE_EAD_GRADES_ATT_URL;
-  const explicitId = env.MOODLE_EAD_GRADES_REPORT_ID?.trim();
+  const explicitId = rawExplicitId?.trim();
 
   if (explicitId && /^\d+$/.test(explicitId)) {
     return {
@@ -60,17 +60,43 @@ export function resolveMoodleEadGradesUrls(
   }
 
   return {
-    get: replaceReportIdInUrl(
-      rawGet,
-      EAD_GRADES_ACTIVE_REPORT_ID,
-      EAD_GRADES_LEGACY_REPORT_IDS,
-    ),
-    att: replaceReportIdInUrl(
-      rawAtt,
-      EAD_GRADES_ACTIVE_REPORT_ID,
-      EAD_GRADES_LEGACY_REPORT_IDS,
-    ),
+    get: replaceReportIdInUrl(rawGet, activeId, legacyIds),
+    att: replaceReportIdInUrl(rawAtt, activeId, legacyIds),
   };
+}
+
+/**
+ * Resolve as URLs de Notas EaD preservando os tokens configurados no ambiente
+ * e migrando automaticamente referências legadas (ID 53 -> ID 65) quando não
+ * houver sobrescrita explícita via MOODLE_EAD_GRADES_REPORT_ID.
+ */
+export function resolveMoodleEadGradesUrls(
+  env: NodeJS.ProcessEnv = process.env,
+): { get: string | undefined; att: string | undefined } {
+  return resolveMoodleEadUrls(
+    env.MOODLE_EAD_GRADES_GET_URL,
+    env.MOODLE_EAD_GRADES_ATT_URL,
+    env.MOODLE_EAD_GRADES_REPORT_ID,
+    EAD_GRADES_ACTIVE_REPORT_ID,
+    EAD_GRADES_LEGACY_REPORT_IDS,
+  );
+}
+
+/**
+ * Resolve as URLs de Progresso EaD preservando os tokens configurados no ambiente
+ * e migrando automaticamente referências legadas (ID 48 -> ID 66) quando não
+ * houver sobrescrita explícita via MOODLE_EAD_PROGRESS_REPORT_ID.
+ */
+export function resolveMoodleEadProgressUrls(
+  env: NodeJS.ProcessEnv = process.env,
+): { get: string | undefined; att: string | undefined } {
+  return resolveMoodleEadUrls(
+    env.MOODLE_EAD_PROGRESS_GET_URL,
+    env.MOODLE_EAD_PROGRESS_ATT_URL,
+    env.MOODLE_EAD_PROGRESS_REPORT_ID,
+    EAD_PROGRESS_ACTIVE_REPORT_ID,
+    EAD_PROGRESS_LEGACY_REPORT_IDS,
+  );
 }
 
 /**
@@ -101,14 +127,15 @@ export function extractMoodleDeferredReportId(
 export function getAvaMoodleSyncTasks(
   env: NodeJS.ProcessEnv = process.env,
 ): AvaMoodleSyncTask[] {
+  const eadProgress = resolveMoodleEadProgressUrls(env);
   const eadGrades = resolveMoodleEadGradesUrls(env);
 
   return [
     {
       name: 'ead',
       type: 'progress',
-      get: env.MOODLE_EAD_PROGRESS_GET_URL,
-      att: env.MOODLE_EAD_PROGRESS_ATT_URL,
+      get: eadProgress.get,
+      att: eadProgress.att,
     },
     {
       name: 'ead',

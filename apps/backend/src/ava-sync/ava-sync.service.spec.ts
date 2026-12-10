@@ -2,6 +2,7 @@ import { AvaSyncService } from './ava-sync.service';
 import {
   extractMoodleDeferredReportId,
   resolveMoodleEadGradesUrls,
+  resolveMoodleEadProgressUrls,
 } from './moodle-sync-config';
 
 describe('AvaSyncService (Moodle Sync & Deduplication)', () => {
@@ -216,5 +217,36 @@ describe('AvaSyncService (Moodle Sync & Deduplication)', () => {
       expect.any(Number),
       7200,
     );
+  });
+
+  it('should migrate legacy EaD progress report ID 48 to 66 while preserving token and supporting explicit override', () => {
+    const legacyGet =
+      'https://avaead.unievangelica.edu.br/webservice/pluginfile.php/1/block_reports/def_report_json/48/dfr.json?token=abc123';
+    const legacyAtt =
+      'https://avaead.unievangelica.edu.br/webservice/rest/server.php?wstoken=abc123&moodlewsrestformat=json&wsfunction=block_reports_queue_deferred_report&id=48';
+
+    const migrated = resolveMoodleEadProgressUrls({
+      MOODLE_EAD_PROGRESS_GET_URL: legacyGet,
+      MOODLE_EAD_PROGRESS_ATT_URL: legacyAtt,
+    } as NodeJS.ProcessEnv);
+
+    expect(migrated.get).toBe(
+      'https://avaead.unievangelica.edu.br/webservice/pluginfile.php/1/block_reports/def_report_json/66/dfr.json?token=abc123',
+    );
+    expect(migrated.att).toBe(
+      'https://avaead.unievangelica.edu.br/webservice/rest/server.php?wstoken=abc123&moodlewsrestformat=json&wsfunction=block_reports_queue_deferred_report&id=66',
+    );
+    expect(extractMoodleDeferredReportId(migrated.get)).toBe('66');
+    expect(extractMoodleDeferredReportId(migrated.att)).toBe('66');
+
+    const overridden = resolveMoodleEadProgressUrls({
+      MOODLE_EAD_PROGRESS_GET_URL: legacyGet,
+      MOODLE_EAD_PROGRESS_ATT_URL: legacyAtt,
+      MOODLE_EAD_PROGRESS_REPORT_ID: '75',
+    } as NodeJS.ProcessEnv);
+    expect(overridden.get).toContain(
+      '/def_report_json/75/dfr.json?token=abc123',
+    );
+    expect(overridden.att).toContain('&id=75');
   });
 });
