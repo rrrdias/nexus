@@ -34,6 +34,7 @@ import {
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 import { AvaSyncService } from '../ava-sync/ava-sync.service';
+import { getAvaMoodleSyncTasks } from '../ava-sync/moodle-sync-config';
 import { getAcademicPhaseDates, getDefaultPeriod } from '../config/app-config';
 import { CacheService } from '../cache/cache.service';
 
@@ -621,74 +622,7 @@ export class AvaReportsService {
 
     try {
       const inst = institution?.toLowerCase() || 'ead';
-      const allTasks = [
-        {
-          name: 'ead',
-          type: 'grades',
-          get: process.env.MOODLE_EAD_GRADES_GET_URL,
-          att: process.env.MOODLE_EAD_GRADES_ATT_URL,
-        },
-        {
-          name: 'ead',
-          type: 'progress',
-          get: process.env.MOODLE_EAD_PROGRESS_GET_URL,
-          att: process.env.MOODLE_EAD_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'uni',
-          type: 'grades',
-          get: process.env.MOODLE_UNI_GRADES_GET_URL,
-          att: process.env.MOODLE_UNI_GRADES_ATT_URL,
-        },
-        {
-          name: 'uni',
-          type: 'progress',
-          get: process.env.MOODLE_UNI_PROGRESS_GET_URL,
-          att: process.env.MOODLE_UNI_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'uniego',
-          type: 'grades',
-          get: process.env.MOODLE_UNIEGO_GRADES_GET_URL,
-          att: process.env.MOODLE_UNIEGO_GRADES_ATT_URL,
-        },
-        {
-          name: 'uniego',
-          type: 'progress',
-          get: process.env.MOODLE_UNIEGO_PROGRESS_GET_URL,
-          att: process.env.MOODLE_UNIEGO_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'raizes',
-          type: 'grades',
-          get: process.env.MOODLE_RAIZES_GRADES_GET_URL,
-          att: process.env.MOODLE_RAIZES_GRADES_ATT_URL,
-        },
-        {
-          name: 'raizes',
-          type: 'progress',
-          get: process.env.MOODLE_RAIZES_PROGRESS_GET_URL,
-          att: process.env.MOODLE_RAIZES_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'eefn',
-          type: 'grades',
-          get: process.env.MOODLE_EEFN_GRADES_GET_URL,
-          att: process.env.MOODLE_EEFN_GRADES_ATT_URL,
-        },
-        {
-          name: 'eefn',
-          type: 'progress',
-          get: process.env.MOODLE_EEFN_PROGRESS_GET_URL,
-          att: process.env.MOODLE_EEFN_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'pos',
-          type: 'grades',
-          get: process.env.MOODLE_POS_GRADES_GET_URL,
-          att: process.env.MOODLE_POS_GRADES_ATT_URL,
-        },
-      ];
+      const allTasks = getAvaMoodleSyncTasks();
 
       let tasksToProcess = allTasks;
       if (institution)
@@ -706,11 +640,7 @@ export class AvaReportsService {
         const attUrl = options?.skipAttTrigger ? undefined : task.att;
         const res =
           task.type === 'grades'
-            ? await this.avaSyncService.syncGrades(
-                task.name,
-                task.get,
-                attUrl,
-              )
+            ? await this.avaSyncService.syncGrades(task.name, task.get, attUrl)
             : await this.avaSyncService.syncProgress(
                 task.name,
                 task.get,
@@ -1160,6 +1090,23 @@ export class AvaReportsService {
       );
     }
 
+    const fase1Filter = String(filters.progresso_fase1 || '')
+      .trim()
+      .toLowerCase();
+    if (fase1Filter === 'abaixo_100') {
+      conditions.push(
+        sql`coalesce(nullif(regexp_replace(${avaConsolidatedReport.progressoFase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric < 100`,
+      );
+    } else if (fase1Filter === 'zero') {
+      conditions.push(
+        sql`coalesce(nullif(regexp_replace(${avaConsolidatedReport.progressoFase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric = 0`,
+      );
+    } else if (fase1Filter === 'concluido') {
+      conditions.push(
+        sql`coalesce(nullif(regexp_replace(${avaConsolidatedReport.progressoFase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric >= 100`,
+      );
+    }
+
     if (String(sourceInstitution).toLowerCase() === 'ead') {
       const tipoTurma = String(filters.tipo_turma || '')
         .trim()
@@ -1206,12 +1153,24 @@ export class AvaReportsService {
       const rows = await this.db
         .select({
           curso: avaConsolidatedReport.curso,
-          progressoListaFase1: sql<string | null>`max(${avaConsolidatedReport.progressoListaFase1})`,
-          progressoListaFase2: sql<string | null>`max(${avaConsolidatedReport.progressoListaFase2})`,
-          progressoListaFase3: sql<string | null>`max(${avaConsolidatedReport.progressoListaFase3})`,
-          notasListaFase1: sql<string | null>`max(${avaConsolidatedReport.notasListaFase1})`,
-          notasListaFase2: sql<string | null>`max(${avaConsolidatedReport.notasListaFase2})`,
-          notasListaFase3: sql<string | null>`max(${avaConsolidatedReport.notasListaFase3})`,
+          progressoListaFase1: sql<
+            string | null
+          >`max(${avaConsolidatedReport.progressoListaFase1})`,
+          progressoListaFase2: sql<
+            string | null
+          >`max(${avaConsolidatedReport.progressoListaFase2})`,
+          progressoListaFase3: sql<
+            string | null
+          >`max(${avaConsolidatedReport.progressoListaFase3})`,
+          notasListaFase1: sql<
+            string | null
+          >`max(${avaConsolidatedReport.notasListaFase1})`,
+          notasListaFase2: sql<
+            string | null
+          >`max(${avaConsolidatedReport.notasListaFase2})`,
+          notasListaFase3: sql<
+            string | null
+          >`max(${avaConsolidatedReport.notasListaFase3})`,
         })
         .from(avaConsolidatedReport)
         .where(and(...baseConditions))
@@ -1295,6 +1254,10 @@ export class AvaReportsService {
             aboveApproval: sql<number>`count(case when (nullif(regexp_replace(${avaConsolidatedReport.mediaFinal}, '[^0-9.]', '', 'g'), '')::numeric) >= 60 then 1 end)`,
             onTrackProgress: sql<number>`count(case when (nullif(regexp_replace(${avaConsolidatedReport.progressoTotal}, '[^0-9.]', '', 'g'), '')::numeric) >= 70 then 1 end)`,
             noAccessCount: sql<number>`count(case when lower(trim(coalesce(${avaConsolidatedReport.lastaccess}, ''))) in ('nunca acessou', 'sem acesso', '', 'none', 'nulo', '-') then 1 end)`,
+            fase1Below100Students: sql<number>`count(distinct case when coalesce(nullif(regexp_replace(${avaConsolidatedReport.progressoFase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric < 100 then coalesce(nullif(${avaConsolidatedReport.alunoId}, ''), ${avaConsolidatedReport.matricula}) end)`,
+            fase1ZeroStudents: sql<number>`count(distinct case when coalesce(nullif(regexp_replace(${avaConsolidatedReport.progressoFase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric = 0 then coalesce(nullif(${avaConsolidatedReport.alunoId}, ''), ${avaConsolidatedReport.matricula}) end)`,
+            fase1Below100Records: sql<number>`count(case when coalesce(nullif(regexp_replace(${avaConsolidatedReport.progressoFase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric < 100 then 1 end)`,
+            fase1ZeroRecords: sql<number>`count(case when coalesce(nullif(regexp_replace(${avaConsolidatedReport.progressoFase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric = 0 then 1 end)`,
             uniqueStudents: sql<number>`count(distinct coalesce(nullif(${avaConsolidatedReport.alunoId}, ''), ${avaConsolidatedReport.matricula}))`,
             uniqueDisciplines: sql<number>`count(distinct ${avaConsolidatedReport.curso})`,
             lastSync: sql<string>`max(${avaConsolidatedReport.updatedAt})`,
@@ -1421,6 +1384,12 @@ export class AvaReportsService {
         above_approval: Number(statsRes?.aboveApproval || 0),
         on_track_progress: Number(statsRes?.onTrackProgress || 0),
         no_access_count: Number(statsRes?.noAccessCount || 0),
+        fase1_alunos_abaixo_100: Number(statsRes?.fase1Below100Students || 0),
+        fase1_alunos_zero: Number(statsRes?.fase1ZeroStudents || 0),
+        fase1_matriculas_abaixo_100: Number(
+          statsRes?.fase1Below100Records || 0,
+        ),
+        fase1_matriculas_zero: Number(statsRes?.fase1ZeroRecords || 0),
         total_alunos_unicos: Number(statsRes?.uniqueStudents || 0),
         total_disciplinas: Number(statsRes?.uniqueDisciplines || 0),
         unique_periodos: dropdowns.periodos,
@@ -1551,6 +1520,10 @@ export class AvaReportsService {
               validProgressCount: sql<number>`count(nullif(regexp_replace(${avaProgressReport.progressoTotal}, '[^0-9.]', '', 'g'), ''))`,
               avgProgress: sql<number>`avg(nullif(regexp_replace(${avaProgressReport.progressoTotal}, '[^0-9.]', '', 'g'), '')::numeric)`,
               noAccessCount: sql<number>`count(case when lower(trim(coalesce(${avaProgressReport.lastaccess}, ''))) in ('nunca acessou', 'sem acesso', '', 'none', 'nulo', '-') or (coalesce(${avaProgressReport.diasSemAcesso}, '') ~ '^[0-9]+$' and ${avaProgressReport.diasSemAcesso}::integer > 14) then 1 end)`,
+              fase1Below100Students: sql<number>`count(distinct case when coalesce(nullif(regexp_replace(${avaProgressReport.fase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric < 100 then coalesce(nullif(${avaProgressReport.alunoId}, ''), ${avaProgressReport.matricula}) end)`,
+              fase1ZeroStudents: sql<number>`count(distinct case when coalesce(nullif(regexp_replace(${avaProgressReport.fase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric = 0 then coalesce(nullif(${avaProgressReport.alunoId}, ''), ${avaProgressReport.matricula}) end)`,
+              fase1Below100Count: sql<number>`count(case when coalesce(nullif(regexp_replace(${avaProgressReport.fase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric < 100 then 1 end)`,
+              fase1ZeroCount: sql<number>`count(case when coalesce(nullif(regexp_replace(${avaProgressReport.fase1}, '[^0-9.]', '', 'g'), ''), '0')::numeric = 0 then 1 end)`,
               lastSync: sql<Date>`max(${avaProgressReport.updatedAt})`,
             })
             .from(avaProgressReport)
@@ -1579,6 +1552,10 @@ export class AvaReportsService {
         let totalProgressWeighted = 0;
         let totalValidProgress = 0;
         let totalNoAccess = 0;
+        let totalFase1Below100Students = 0;
+        let totalFase1ZeroStudents = 0;
+        let totalFase1Below100Count = 0;
+        let totalFase1ZeroCount = 0;
 
         for (const p of progressStatsRes) {
           const count = Number(p.totalStudents || 0);
@@ -1588,6 +1565,10 @@ export class AvaReportsService {
           totalValidProgress += validCount;
           totalProgressWeighted += avg * validCount;
           totalNoAccess += Number(p.noAccessCount || 0);
+          totalFase1Below100Students += Number(p.fase1Below100Students || 0);
+          totalFase1ZeroStudents += Number(p.fase1ZeroStudents || 0);
+          totalFase1Below100Count += Number(p.fase1Below100Count || 0);
+          totalFase1ZeroCount += Number(p.fase1ZeroCount || 0);
         }
 
         let totalGradeWeighted = 0;
@@ -1635,6 +1616,10 @@ export class AvaReportsService {
             averageGrade: g?.avgGrade ? Math.round(Number(g.avgGrade)) : 0,
             belowApprovalCount: Number(g?.belowApprovalCount || 0),
             noAccessCount: Number(p?.noAccessCount || 0),
+            fase1Below100Students: Number(p?.fase1Below100Students || 0),
+            fase1ZeroStudents: Number(p?.fase1ZeroStudents || 0),
+            fase1Below100Count: Number(p?.fase1Below100Count || 0),
+            fase1ZeroCount: Number(p?.fase1ZeroCount || 0),
             lastSync: lastSync ? lastSync.toISOString() : null,
             status: lastSync ? 'success' : 'offline',
           };
@@ -1646,6 +1631,10 @@ export class AvaReportsService {
           averageGrade,
           belowApprovalCount,
           noAccessCount: totalNoAccess,
+          fase1Below100Students: totalFase1Below100Students,
+          fase1ZeroStudents: totalFase1ZeroStudents,
+          fase1Below100Count: totalFase1Below100Count,
+          fase1ZeroCount: totalFase1ZeroCount,
           institutionsStats,
         };
       } catch (error) {
@@ -1656,6 +1645,10 @@ export class AvaReportsService {
           averageGrade: 0,
           belowApprovalCount: 0,
           noAccessCount: 0,
+          fase1Below100Students: 0,
+          fase1ZeroStudents: 0,
+          fase1Below100Count: 0,
+          fase1ZeroCount: 0,
           institutionsStats: [
             {
               id: 'ead',
@@ -1665,6 +1658,10 @@ export class AvaReportsService {
               averageGrade: 0,
               belowApprovalCount: 0,
               noAccessCount: 0,
+              fase1Below100Students: 0,
+              fase1ZeroStudents: 0,
+              fase1Below100Count: 0,
+              fase1ZeroCount: 0,
               lastSync: null,
               status: 'offline',
             },
@@ -1676,6 +1673,10 @@ export class AvaReportsService {
               averageGrade: 0,
               belowApprovalCount: 0,
               noAccessCount: 0,
+              fase1Below100Students: 0,
+              fase1ZeroStudents: 0,
+              fase1Below100Count: 0,
+              fase1ZeroCount: 0,
               lastSync: null,
               status: 'offline',
             },
@@ -1687,6 +1688,10 @@ export class AvaReportsService {
               averageGrade: 0,
               belowApprovalCount: 0,
               noAccessCount: 0,
+              fase1Below100Students: 0,
+              fase1ZeroStudents: 0,
+              fase1Below100Count: 0,
+              fase1ZeroCount: 0,
               lastSync: null,
               status: 'offline',
             },
@@ -1698,6 +1703,10 @@ export class AvaReportsService {
               averageGrade: 0,
               belowApprovalCount: 0,
               noAccessCount: 0,
+              fase1Below100Students: 0,
+              fase1ZeroStudents: 0,
+              fase1Below100Count: 0,
+              fase1ZeroCount: 0,
               lastSync: null,
               status: 'offline',
             },
@@ -1709,6 +1718,10 @@ export class AvaReportsService {
               averageGrade: 0,
               belowApprovalCount: 0,
               noAccessCount: 0,
+              fase1Below100Students: 0,
+              fase1ZeroStudents: 0,
+              fase1Below100Count: 0,
+              fase1ZeroCount: 0,
               lastSync: null,
               status: 'offline',
             },

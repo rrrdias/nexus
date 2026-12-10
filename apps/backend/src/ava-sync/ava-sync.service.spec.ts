@@ -1,4 +1,8 @@
 import { AvaSyncService } from './ava-sync.service';
+import {
+  extractMoodleDeferredReportId,
+  resolveMoodleEadGradesUrls,
+} from './moodle-sync-config';
 
 describe('AvaSyncService (Moodle Sync & Deduplication)', () => {
   let service: AvaSyncService;
@@ -140,5 +144,77 @@ describe('AvaSyncService (Moodle Sync & Deduplication)', () => {
         process.env.ENABLE_AVA_SYNC_CRON = prevEnableCron;
       }
     }
+  });
+
+  it('should migrate legacy EaD grades report ID 53 to 65 while preserving token and supporting explicit override', () => {
+    const legacyGet =
+      'https://avaead.unievangelica.edu.br/webservice/pluginfile.php/1/block_reports/def_report_json/53/dfr.json?token=abc123';
+    const legacyAtt =
+      'https://avaead.unievangelica.edu.br/webservice/rest/server.php?wstoken=abc123&moodlewsrestformat=json&wsfunction=block_reports_queue_deferred_report&id=53';
+
+    const migrated = resolveMoodleEadGradesUrls({
+      MOODLE_EAD_GRADES_GET_URL: legacyGet,
+      MOODLE_EAD_GRADES_ATT_URL: legacyAtt,
+    } as NodeJS.ProcessEnv);
+
+    expect(migrated.get).toBe(
+      'https://avaead.unievangelica.edu.br/webservice/pluginfile.php/1/block_reports/def_report_json/65/dfr.json?token=abc123',
+    );
+    expect(migrated.att).toBe(
+      'https://avaead.unievangelica.edu.br/webservice/rest/server.php?wstoken=abc123&moodlewsrestformat=json&wsfunction=block_reports_queue_deferred_report&id=65',
+    );
+    expect(extractMoodleDeferredReportId(migrated.get)).toBe('65');
+    expect(extractMoodleDeferredReportId(migrated.att)).toBe('65');
+
+    const futureGet =
+      'https://avaead.unievangelica.edu.br/webservice/pluginfile.php/1/block_reports/def_report_json/70/dfr.json?token=abc123';
+    const futureAtt =
+      'https://avaead.unievangelica.edu.br/webservice/rest/server.php?wstoken=abc123&moodlewsrestformat=json&wsfunction=block_reports_queue_deferred_report&id=70';
+
+    const preserved = resolveMoodleEadGradesUrls({
+      MOODLE_EAD_GRADES_GET_URL: futureGet,
+      MOODLE_EAD_GRADES_ATT_URL: futureAtt,
+    } as NodeJS.ProcessEnv);
+    expect(preserved.get).toBe(futureGet);
+    expect(preserved.att).toBe(futureAtt);
+
+    const overridden = resolveMoodleEadGradesUrls({
+      MOODLE_EAD_GRADES_GET_URL: legacyGet,
+      MOODLE_EAD_GRADES_ATT_URL: legacyAtt,
+      MOODLE_EAD_GRADES_REPORT_ID: '72',
+    } as NodeJS.ProcessEnv);
+    expect(overridden.get).toContain(
+      '/def_report_json/72/dfr.json?token=abc123',
+    );
+    expect(overridden.att).toContain('&id=72');
+  });
+
+  it('should isolate Redis cooldown keys by Moodle report ID so legacy ID 53 does not block ID 65', async () => {
+    const store = new Map<string, number>([
+      ['moodle:att:cooldown:ead_notas:53', Date.now()],
+    ]);
+    const mockCache: any = {
+      get: jest.fn(async (key: string) => store.get(key) ?? null),
+      set: jest.fn(async (key: string, val: number) => {
+        store.set(key, val);
+      }),
+    };
+    const serviceWithCache = new AvaSyncService(db, mockCache);
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200 });
+    global.fetch = fetchMock as any;
+
+    const triggered = await serviceWithCache.triggerMoodleUpdate(
+      'ead',
+      'https://avaead.unievangelica.edu.br/webservice/rest/server.php?wstoken=abc123&id=65',
+      'Notas',
+    );
+
+    expect(triggered).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mockCache.set).toHaveBeenCalledWith(
+      'moodle:att:cooldown:ead_notas:65',
+      expect.any(Number),
+      7200,
+    );
   });
 });

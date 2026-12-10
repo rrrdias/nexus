@@ -11,6 +11,10 @@ import { sql } from 'drizzle-orm';
 import { avaProgressReport, avaGradesReport } from '../db/schema';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { CacheService } from '../cache/cache.service';
+import {
+  extractMoodleDeferredReportId,
+  getAvaMoodleSyncTasks,
+} from './moodle-sync-config';
 
 async function processInChunks<T>(
   label: string,
@@ -90,74 +94,7 @@ export class AvaSyncService implements OnModuleInit {
       '[AUTO-SYNC] Iniciando sincronização automática em background do AVA (ciclo de 2h)...',
     );
 
-    const tasks = [
-      {
-        name: 'ead',
-        type: 'progress' as const,
-        get: process.env.MOODLE_EAD_PROGRESS_GET_URL,
-        att: process.env.MOODLE_EAD_PROGRESS_ATT_URL,
-      },
-      {
-        name: 'ead',
-        type: 'grades' as const,
-        get: process.env.MOODLE_EAD_GRADES_GET_URL,
-        att: process.env.MOODLE_EAD_GRADES_ATT_URL,
-      },
-      {
-        name: 'uni',
-        type: 'progress' as const,
-        get: process.env.MOODLE_UNI_PROGRESS_GET_URL,
-        att: process.env.MOODLE_UNI_PROGRESS_ATT_URL,
-      },
-      {
-        name: 'uni',
-        type: 'grades' as const,
-        get: process.env.MOODLE_UNI_GRADES_GET_URL,
-        att: process.env.MOODLE_UNI_GRADES_ATT_URL,
-      },
-      {
-        name: 'uniego',
-        type: 'progress' as const,
-        get: process.env.MOODLE_UNIEGO_PROGRESS_GET_URL,
-        att: process.env.MOODLE_UNIEGO_PROGRESS_ATT_URL,
-      },
-      {
-        name: 'uniego',
-        type: 'grades' as const,
-        get: process.env.MOODLE_UNIEGO_GRADES_GET_URL,
-        att: process.env.MOODLE_UNIEGO_GRADES_ATT_URL,
-      },
-      {
-        name: 'raizes',
-        type: 'progress' as const,
-        get: process.env.MOODLE_RAIZES_PROGRESS_GET_URL,
-        att: process.env.MOODLE_RAIZES_PROGRESS_ATT_URL,
-      },
-      {
-        name: 'raizes',
-        type: 'grades' as const,
-        get: process.env.MOODLE_RAIZES_GRADES_GET_URL,
-        att: process.env.MOODLE_RAIZES_GRADES_ATT_URL,
-      },
-      {
-        name: 'eefn',
-        type: 'progress' as const,
-        get: process.env.MOODLE_EEFN_PROGRESS_GET_URL,
-        att: process.env.MOODLE_EEFN_PROGRESS_ATT_URL,
-      },
-      {
-        name: 'eefn',
-        type: 'grades' as const,
-        get: process.env.MOODLE_EEFN_GRADES_GET_URL,
-        att: process.env.MOODLE_EEFN_GRADES_ATT_URL,
-      },
-      {
-        name: 'pos',
-        type: 'grades' as const,
-        get: process.env.MOODLE_POS_GRADES_GET_URL,
-        att: process.env.MOODLE_POS_GRADES_ATT_URL,
-      },
-    ];
+    const tasks = getAvaMoodleSyncTasks();
 
     try {
       for (const task of tasks) {
@@ -465,7 +402,10 @@ export class AvaSyncService implements OnModuleInit {
   ): Promise<boolean> {
     if (!attUrl) return false;
 
-    const key = `${institution.toLowerCase()}_${label.toLowerCase()}`;
+    const reportId = extractMoodleDeferredReportId(attUrl);
+    const key = reportId
+      ? `${institution.toLowerCase()}_${label.toLowerCase()}:${reportId}`
+      : `${institution.toLowerCase()}_${label.toLowerCase()}`;
     const cacheKey = `moodle:att:cooldown:${key}`;
     const now = Date.now();
 

@@ -1,5 +1,6 @@
 import { Controller, Get, Query, Req, Res, HttpStatus } from '@nestjs/common';
 import { AvaSyncService } from './ava-sync.service';
+import { getAvaMoodleSyncTasks } from './moodle-sync-config';
 import type { Request, Response } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { Public } from '../auth/public.decorator';
@@ -36,74 +37,7 @@ export class AvaSyncController {
 
     try {
       const results: any[] = [];
-      const allTasks = [
-        {
-          name: 'ead',
-          type: 'grades',
-          get: process.env.MOODLE_EAD_GRADES_GET_URL,
-          att: process.env.MOODLE_EAD_GRADES_ATT_URL,
-        },
-        {
-          name: 'ead',
-          type: 'progress',
-          get: process.env.MOODLE_EAD_PROGRESS_GET_URL,
-          att: process.env.MOODLE_EAD_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'uni',
-          type: 'grades',
-          get: process.env.MOODLE_UNI_GRADES_GET_URL,
-          att: process.env.MOODLE_UNI_GRADES_ATT_URL,
-        },
-        {
-          name: 'uni',
-          type: 'progress',
-          get: process.env.MOODLE_UNI_PROGRESS_GET_URL,
-          att: process.env.MOODLE_UNI_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'uniego',
-          type: 'grades',
-          get: process.env.MOODLE_UNIEGO_GRADES_GET_URL,
-          att: process.env.MOODLE_UNIEGO_GRADES_ATT_URL,
-        },
-        {
-          name: 'uniego',
-          type: 'progress',
-          get: process.env.MOODLE_UNIEGO_PROGRESS_GET_URL,
-          att: process.env.MOODLE_UNIEGO_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'raizes',
-          type: 'grades',
-          get: process.env.MOODLE_RAIZES_GRADES_GET_URL,
-          att: process.env.MOODLE_RAIZES_GRADES_ATT_URL,
-        },
-        {
-          name: 'raizes',
-          type: 'progress',
-          get: process.env.MOODLE_RAIZES_PROGRESS_GET_URL,
-          att: process.env.MOODLE_RAIZES_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'eefn',
-          type: 'grades',
-          get: process.env.MOODLE_EEFN_GRADES_GET_URL,
-          att: process.env.MOODLE_EEFN_GRADES_ATT_URL,
-        },
-        {
-          name: 'eefn',
-          type: 'progress',
-          get: process.env.MOODLE_EEFN_PROGRESS_GET_URL,
-          att: process.env.MOODLE_EEFN_PROGRESS_ATT_URL,
-        },
-        {
-          name: 'pos',
-          type: 'grades',
-          get: process.env.MOODLE_POS_GRADES_GET_URL,
-          att: process.env.MOODLE_POS_GRADES_ATT_URL,
-        },
-      ];
+      const allTasks = getAvaMoodleSyncTasks();
 
       let tasksToProcess = allTasks;
       if (institution)

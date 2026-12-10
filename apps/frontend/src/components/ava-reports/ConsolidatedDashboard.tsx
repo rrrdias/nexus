@@ -161,6 +161,10 @@ export function ConsolidatedDashboard({ reportData, filters, institution = "ead"
     above_approval = 0,
     on_track_progress = 0,
     no_access_count = 0,
+    fase1_alunos_abaixo_100 = 0,
+    fase1_alunos_zero = 0,
+    fase1_matriculas_abaixo_100 = 0,
+    fase1_matriculas_zero = 0,
     total_alunos_unicos = 0,
     total_disciplinas = 0,
     unique_periodos = [DEFAULT_PERIOD, "2026-1", "2025-2"],
@@ -182,6 +186,10 @@ export function ConsolidatedDashboard({ reportData, filters, institution = "ead"
   const percentOnTrack = total_records > 0 ? Math.round((on_track_progress / total_records) * 100) : 0
   const percentNoAccess = total_records > 0 ? ((no_access_count / total_records) * 100).toFixed(1) : "0"
   const percentWithAccess = total_records > 0 ? Math.max(0, 100 - Number(percentNoAccess)).toFixed(1) : "100"
+  const percentAlunosFase1Abaixo100 = total_alunos_unicos > 0 ? Math.round((fase1_alunos_abaixo_100 / total_alunos_unicos) * 100) : 0
+  const percentAlunosFase1Zero = total_alunos_unicos > 0 ? Math.round((fase1_alunos_zero / total_alunos_unicos) * 100) : 0
+  const percentMatFase1Abaixo100 = total_records > 0 ? Math.round((fase1_matriculas_abaixo_100 / total_records) * 100) : 0
+  const percentMatFase1Zero = total_records > 0 ? Math.round((fase1_matriculas_zero / total_records) * 100) : 0
 
   // Status de notas
   const getGradeStatus = (val: number): 'success' | 'warning' | 'danger' => {
@@ -396,6 +404,73 @@ export function ConsolidatedDashboard({ reportData, filters, institution = "ead"
           </div>
         </Card>
 
+      </div>
+
+      {/* Contadores de Engajamento na Fase 01 */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="border-l-4 border-amber-500 shadow-sm hover:shadow-md transition-shadow">
+          <CardContent className="p-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-amber-600" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider block">
+                  Fase 01 • Abaixo de 100%
+                </span>
+                <p className="text-sm font-extrabold text-navy leading-tight mt-0.5">
+                  Alunos Abaixo de 100% na Fase 01
+                </p>
+                <p className="text-[11px] text-[#5F6775] mt-0.5">
+                  Estudantes com atividades pendentes de conclusão na 1ª etapa
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-xl font-black text-amber-700 font-mono leading-none">
+                {fase1_alunos_abaixo_100.toLocaleString('pt-BR')} alunos
+              </div>
+              <div className="text-[10px] font-semibold text-[#5F6775] mt-1 font-mono">
+                {percentAlunosFase1Abaixo100}% dos alunos
+              </div>
+              <div className="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800 font-mono">
+                {fase1_matriculas_abaixo_100.toLocaleString('pt-BR')} matrículas ({percentMatFase1Abaixo100}%)
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-rose-500 shadow-sm hover:shadow-md transition-shadow">
+          <CardContent className="p-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-5 h-5 text-rose-600" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider block">
+                  Fase 01 • Com 0% de Progresso
+                </span>
+                <p className="text-sm font-extrabold text-navy leading-tight mt-0.5">
+                  Alunos com 0% na Fase 01
+                </p>
+                <p className="text-[11px] text-[#5F6775] mt-0.5">
+                  Estudantes sem nenhuma atividade concluída na 1ª etapa
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-xl font-black text-rose-600 font-mono leading-none">
+                {fase1_alunos_zero.toLocaleString('pt-BR')} alunos
+              </div>
+              <div className="text-[10px] font-semibold text-[#5F6775] mt-1 font-mono">
+                {percentAlunosFase1Zero}% dos alunos
+              </div>
+              <div className="inline-block mt-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700 font-mono">
+                {fase1_matriculas_zero.toLocaleString('pt-BR')} matrículas ({percentMatFase1Zero}%)
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Barra de Filtros */}

@@ -50,6 +50,10 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
         validProgressCount: 140,
         avgProgress: 75.5,
         noAccessCount: 10,
+        fase1Below100Students: 64,
+        fase1ZeroStudents: 21,
+        fase1Below100Count: 82,
+        fase1ZeroCount: 28,
         lastSync: new Date('2026-08-25T10:00:00Z'),
       },
     ];
@@ -76,9 +80,20 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
     expect(stats.averageGrade).toBe(82);
     expect(stats.belowApprovalCount).toBe(12);
     expect(stats.noAccessCount).toBe(10);
+    expect(stats.fase1Below100Students).toBe(64);
+    expect(stats.fase1ZeroStudents).toBe(21);
+    expect(stats.fase1Below100Count).toBe(82);
+    expect(stats.fase1ZeroCount).toBe(28);
     expect(stats.institutionsStats.find((i) => i.id === 'ead')?.status).toBe(
       'success',
     );
+    expect(
+      stats.institutionsStats.find((i) => i.id === 'ead')
+        ?.fase1Below100Students,
+    ).toBe(64);
+    expect(
+      stats.institutionsStats.find((i) => i.id === 'ead')?.fase1ZeroStudents,
+    ).toBe(21);
   });
 
   it('should paginate getProgressData directly in SQL with LIMIT and OFFSET', async () => {
@@ -148,6 +163,10 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
         avgGrade: 81.0,
         belowApproval: 10,
         noAccessCount: 5,
+        fase1Below100Students: 380,
+        fase1ZeroStudents: 115,
+        fase1Below100Records: 420,
+        fase1ZeroRecords: 130,
         uniqueStudents: 1100,
         uniqueDisciplines: 25,
       },
@@ -171,6 +190,10 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
     expect(result.data[0].mediaFinal).toBe('8.1');
     expect(result.average_progress).toBe(77);
     expect(result.average_grade).toBe(81);
+    expect(result.fase1_alunos_abaixo_100).toBe(380);
+    expect(result.fase1_alunos_zero).toBe(115);
+    expect(result.fase1_matriculas_abaixo_100).toBe(420);
+    expect(result.fase1_matriculas_zero).toBe(130);
   });
 
   it('should resolve EaD tipoTurma and count distinct Unidades Tematicas accurately', () => {
@@ -212,9 +235,9 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
       lastaccess: '25/08/2026',
     };
 
-    db.orderBy.mockResolvedValueOnce([mockRow]).mockResolvedValueOnce([
-      { ...mockRow, sourceInstitution: 'uni' },
-    ]);
+    db.orderBy
+      .mockResolvedValueOnce([mockRow])
+      .mockResolvedValueOnce([{ ...mockRow, sourceInstitution: 'uni' }]);
 
     const eadExport = await service.getConsolidatedExportData(superAdminUser, {
       sourceInstitution: 'ead',
@@ -236,8 +259,10 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
     const courseRows = [
       {
         curso: 'DISCIPLINA 8 UTS - D100-EAD',
-        progressoListaFase1: 'Unidade Temática 01:Concluído:-|Unidade Temática 02:Pendente:-',
-        progressoListaFase2: 'Unidade Temática 05:Pendente:-|Unidade Temática 06:Pendente:-',
+        progressoListaFase1:
+          'Unidade Temática 01:Concluído:-|Unidade Temática 02:Pendente:-',
+        progressoListaFase2:
+          'Unidade Temática 05:Pendente:-|Unidade Temática 06:Pendente:-',
         progressoListaFase3:
           'Unidade Temática 09:Pendente:-|Unidade Temática 10:Pendente:-|Unidade Temática 11:Pendente:-|Unidade Temática 12:Pendente:-',
         notasListaFase1: null,

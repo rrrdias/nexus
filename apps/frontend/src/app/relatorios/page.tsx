@@ -18,12 +18,14 @@ export default async function RelatoriosPage() {
     averageGrade: 0,
     belowApprovalCount: 0,
     noAccessCount: 0,
+    fase1Below100Students: 0,
+    fase1ZeroStudents: 0,
     institutionsStats: [
-      { id: 'ead', name: 'EAD', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, lastSync: null, status: 'offline' },
-      { id: 'eefn', name: 'EEFN', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, lastSync: null, status: 'offline' },
-      { id: 'raizes', name: 'RAÍZES', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, lastSync: null, status: 'offline' },
-      { id: 'uni', name: 'UNI', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, lastSync: null, status: 'offline' },
-      { id: 'uniego', name: 'UNIEGO', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, lastSync: null, status: 'offline' },
+      { id: 'ead', name: 'EAD', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, fase1Below100Students: 0, fase1ZeroStudents: 0, lastSync: null, status: 'offline' },
+      { id: 'eefn', name: 'EEFN', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, fase1Below100Students: 0, fase1ZeroStudents: 0, lastSync: null, status: 'offline' },
+      { id: 'raizes', name: 'RAÍZES', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, fase1Below100Students: 0, fase1ZeroStudents: 0, lastSync: null, status: 'offline' },
+      { id: 'uni', name: 'UNI', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, fase1Below100Students: 0, fase1ZeroStudents: 0, lastSync: null, status: 'offline' },
+      { id: 'uniego', name: 'UNIEGO', totalStudents: 0, averageProgress: 0, averageGrade: 0, belowApprovalCount: 0, noAccessCount: 0, fase1Below100Students: 0, fase1ZeroStudents: 0, lastSync: null, status: 'offline' },
     ]
   }
   

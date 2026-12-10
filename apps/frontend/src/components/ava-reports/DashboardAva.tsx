@@ -12,7 +12,8 @@ import {
   Clock, 
   BookOpen, 
   Award,
-  BookOpenCheck
+  BookOpenCheck,
+  AlertCircle
 } from "lucide-react"
 import Link from "next/link"
 
@@ -105,6 +106,61 @@ export function DashboardAva({ data, session, greeting }: { data: any, session: 
         ))}
       </div>
 
+      {/* Resumo de Engajamento na Fase 01 (Global AVA) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="border-l-4 border-amber-500 shadow-sm hover:shadow-md transition-shadow select-none">
+          <CardContent className="p-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-amber-600" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider block">
+                  Fase 01 • Abaixo de 100%
+                </span>
+                <p className="text-sm font-extrabold text-navy leading-tight mt-0.5">
+                  Alunos Abaixo de 100% na Fase 01
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-xl font-black text-amber-700 font-mono leading-none">
+                {(data.fase1Below100Students ?? 0).toLocaleString('pt-BR')} alunos
+              </div>
+              <span className="text-[10px] font-semibold text-[#5F6775] font-mono">
+                Total das 5 unidades
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-rose-500 shadow-sm hover:shadow-md transition-shadow select-none">
+          <CardContent className="p-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-5 h-5 text-rose-600" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider block">
+                  Fase 01 • Com 0% de Progresso
+                </span>
+                <p className="text-sm font-extrabold text-navy leading-tight mt-0.5">
+                  Alunos com 0% na Fase 01
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-xl font-black text-rose-600 font-mono leading-none">
+                {(data.fase1ZeroStudents ?? 0).toLocaleString('pt-BR')} alunos
+              </div>
+              <span className="text-[10px] font-semibold text-[#5F6775] font-mono">
+                Total das 5 unidades
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* Grid Central de Ações & Saúde dos Sistemas */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
@@ -138,10 +194,16 @@ export function DashboardAva({ data, session, greeting }: { data: any, session: 
                       <p className="text-[10px] text-[#9AA0AC] font-medium font-mono mt-0.5">
                         {formatSyncTime(inst.lastSync)}
                       </p>
-                      <div className="flex flex-wrap items-center gap-3 mt-2 text-[10px] text-gray-500 font-bold">
+                      <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] text-gray-500 font-bold">
                         <span className="bg-slate-50 px-2 py-0.5 rounded border border-slate-100">Alunos: {inst.totalStudents}</span>
                         <span className="bg-green-50 text-green-700 px-2 py-0.5 rounded border border-green-100">Progresso: {inst.averageProgress}%</span>
                         <span className="bg-amber-50 text-amber-700 px-2 py-0.5 rounded border border-amber-100">Média: {(inst.averageGrade / 10).toFixed(1)}</span>
+                        <span className="bg-amber-50/80 text-amber-800 px-2 py-0.5 rounded border border-amber-200 font-mono">
+                          Fase 1 &lt; 100%: {(inst.fase1Below100Students ?? 0).toLocaleString('pt-BR')} alunos
+                        </span>
+                        <span className="bg-rose-50 text-rose-700 px-2 py-0.5 rounded border border-rose-200 font-mono">
+                          Fase 1 = 0%: {(inst.fase1ZeroStudents ?? 0).toLocaleString('pt-BR')} alunos
+                        </span>
                       </div>
                     </div>
                   </div>

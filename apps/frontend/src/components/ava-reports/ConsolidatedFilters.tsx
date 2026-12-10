@@ -35,6 +35,7 @@ export function ConsolidatedFilters({
     curso: searchParams.get("curso") || "",
     enrolment_status: searchParams.get("enrolment_status") || "",
     lastaccess: searchParams.get("lastaccess") || "",
+    progresso_fase1: searchParams.get("progresso_fase1") || "",
     tipo_turma: searchParams.get("tipo_turma") || "",
     unidades_tematicas: searchParams.get("unidades_tematicas") || "",
   })
@@ -71,6 +72,9 @@ export function ConsolidatedFilters({
     if (filters.lastaccess) params.set("lastaccess", filters.lastaccess)
     else params.delete("lastaccess")
 
+    if (filters.progresso_fase1) params.set("progresso_fase1", filters.progresso_fase1)
+    else params.delete("progresso_fase1")
+
     if (isEad && filters.tipo_turma) params.set("tipo_turma", filters.tipo_turma)
     else params.delete("tipo_turma")
 
@@ -92,6 +96,7 @@ export function ConsolidatedFilters({
       curso: "",
       enrolment_status: "",
       lastaccess: "",
+      progresso_fase1: "",
       tipo_turma: "",
       unidades_tematicas: "",
     })
@@ -106,6 +111,7 @@ export function ConsolidatedFilters({
     filters.curso,
     filters.enrolment_status,
     filters.lastaccess,
+    filters.progresso_fase1,
     isEad ? filters.tipo_turma : "",
     isEad ? filters.unidades_tematicas : "",
     filters.periodo && filters.periodo !== DEFAULT_PERIOD ? filters.periodo : null,
@@ -256,6 +262,21 @@ export function ConsolidatedFilters({
                   <option value="">Todos os Alunos</option>
                   <option value="sem_acesso">Nunca Acessaram</option>
                   <option value="com_acesso">Já Acessaram</option>
+                </select>
+              </div>
+
+              {/* Progresso na Fase 01 */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Progresso na Fase 01</label>
+                <select
+                  value={filters.progresso_fase1}
+                  onChange={(e) => setFilters(prev => ({ ...prev, progresso_fase1: e.target.value }))}
+                  className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
+                >
+                  <option value="">Todos</option>
+                  <option value="abaixo_100">Abaixo de 100% (&lt; 100%)</option>
+                  <option value="zero">Zerado (0%)</option>
+                  <option value="concluido">Concluído (100%)</option>
                 </select>
               </div>
 
