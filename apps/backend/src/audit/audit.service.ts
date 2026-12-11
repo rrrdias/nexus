@@ -87,9 +87,9 @@ export class AuditService implements OnModuleInit {
   /**
    * Busca registros de auditoria paginados com filtros flexíveis.
    */
-  async findAll(query: AuditQueryDto) {
+  async findAll(query: AuditQueryDto, maxLimit = 100) {
     const page = Math.max(1, Number(query.page) || 1);
-    const size = Math.min(100, Math.max(1, Number(query.size) || 20));
+    const size = Math.min(maxLimit, Math.max(1, Number(query.size) || 20));
     const offset = (page - 1) * size;
 
     const conditions: any[] = [];
@@ -208,11 +208,14 @@ export class AuditService implements OnModuleInit {
    * Exporta logs filtrados em formato estruturado para geração de CSV.
    */
   async exportData(query: AuditQueryDto) {
-    const queryResult = await this.findAll({
-      ...query,
-      page: 1,
-      size: 5000, // Limite de segurança para exportação
-    });
+    const queryResult = await this.findAll(
+      {
+        ...query,
+        page: 1,
+        size: 5000, // Limite de segurança para exportação
+      },
+      5000,
+    );
 
     return queryResult.data.map((l) => ({
       Data: l.timestamp

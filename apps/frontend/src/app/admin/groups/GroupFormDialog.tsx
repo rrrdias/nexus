@@ -165,6 +165,7 @@ export function GroupFormDialog({
                             <Checkbox
                               id={`module-${m.id}`}
                               checked={isSelected}
+                              onClick={(e) => e.stopPropagation()}
                               onCheckedChange={() => handleModuleToggle(m.id)}
                               className="data-[state=checked]:bg-navy data-[state=checked]:border-navy shrink-0"
                             />

@@ -297,6 +297,10 @@ export const avaGradesReport = pgTable(
       'gin',
       t.userIdentification.op('gin_trgm_ops'),
     ),
+    index('idx_ava_grades_shortname_trgm').using(
+      'gin',
+      t.courseShortname.op('gin_trgm_ops'),
+    ),
   ],
 );
 
@@ -697,6 +701,12 @@ export const tutoriaLogsAtividades = pgTable(
     index('idx_tutoria_logs_disc_trgm').using(
       'gin',
       t.disciplinaNome.op('gin_trgm_ops'),
+    ),
+    index('idx_tutoria_logs_catalog').on(
+      t.sourceInstitution,
+      t.disciplinaId,
+      t.atividadeId,
+      t.updatedAt,
     ),
   ],
 );

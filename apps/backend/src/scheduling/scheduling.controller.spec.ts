@@ -1,7 +1,10 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { RbacGuard } from '../auth/rbac.guard';
-import { REQUIRE_ADMIN_KEY, REQUIRE_MODULES_KEY } from '../auth/rbac.decorators';
+import {
+  REQUIRE_ADMIN_KEY,
+  REQUIRE_MODULES_KEY,
+} from '../auth/rbac.decorators';
 import { SchedulingController } from './scheduling.controller';
 
 describe('SchedulingController RBAC & Backoffice Permissions', () => {
@@ -21,7 +24,10 @@ describe('SchedulingController RBAC & Backoffice Permissions', () => {
     guard = new RbacGuard(reflector, db);
   });
 
-  const mockContext = (user: any, handler: (...args: any[]) => any): ExecutionContext => {
+  const mockContext = (
+    user: any,
+    handler: (...args: any[]) => any,
+  ): ExecutionContext => {
     const req = { user };
     return {
       switchToHttp: () => ({
@@ -74,25 +80,37 @@ describe('SchedulingController RBAC & Backoffice Permissions', () => {
 
     await expect(
       guard.canActivate(
-        mockContext(userWithBackoffice, SchedulingController.prototype.listBookings),
+        mockContext(
+          userWithBackoffice,
+          SchedulingController.prototype.listBookings,
+        ),
       ),
     ).resolves.toBe(true);
 
     await expect(
       guard.canActivate(
-        mockContext(userWithBackoffice, SchedulingController.prototype.createLocal),
+        mockContext(
+          userWithBackoffice,
+          SchedulingController.prototype.createLocal,
+        ),
       ),
     ).resolves.toBe(true);
 
     await expect(
       guard.canActivate(
-        mockContext(userWithBackoffice, SchedulingController.prototype.concludeBooking),
+        mockContext(
+          userWithBackoffice,
+          SchedulingController.prototype.concludeBooking,
+        ),
       ),
     ).resolves.toBe(true);
 
     await expect(
       guard.canActivate(
-        mockContext(userWithBackoffice, SchedulingController.prototype.importBookings),
+        mockContext(
+          userWithBackoffice,
+          SchedulingController.prototype.importBookings,
+        ),
       ),
     ).resolves.toBe(true);
   });
@@ -110,7 +128,10 @@ describe('SchedulingController RBAC & Backoffice Permissions', () => {
 
     await expect(
       guard.canActivate(
-        mockContext(unauthorizedUser, SchedulingController.prototype.listBookings),
+        mockContext(
+          unauthorizedUser,
+          SchedulingController.prototype.listBookings,
+        ),
       ),
     ).rejects.toThrow(ForbiddenException);
   });

@@ -377,7 +377,9 @@ export class TutoriaService implements OnModuleInit {
 
   // Helper para montagem unificada de filtros de engajamento
   private buildEngagementConditions(filters: EngagementFilterDto) {
+    const inst = (filters.institution || 'ead').trim().toLowerCase();
     const conditions: any[] = [
+      sql`e."sourceInstitution" = ${inst}`,
       sql`(COALESCE(e.disciplina_codigo, '') NOT ILIKE 'SM_AVISOS%' AND COALESCE(e.disciplina_nome, '') NOT ILIKE '%Sala de Avisos%')`,
     ];
     if (filters.periodo) {
@@ -444,7 +446,7 @@ export class TutoriaService implements OnModuleInit {
     if (filters.enrolmentStatus && filters.enrolmentStatus !== 'todos') {
       if (filters.enrolmentStatus === 'ativo') {
         conditions.push(
-          sql`(e.enrolment_status IS NULL OR lower(e.enrolment_status) LIKE '%ativ%' OR lower(e.enrolment_status) LIKE '%matriculad%')`,
+          sql`(e.enrolment_status IS NULL OR (lower(e.enrolment_status) LIKE '%ativ%' AND lower(e.enrolment_status) NOT LIKE '%inativ%') OR lower(e.enrolment_status) LIKE '%matriculad%')`,
         );
       } else if (filters.enrolmentStatus === 'suspenso') {
         conditions.push(
@@ -508,11 +510,16 @@ export class TutoriaService implements OnModuleInit {
       this.db.execute(sql`
         SELECT COUNT(*)::int AS total
         FROM tutoria_engajamento_aluno e
-        LEFT JOIN tutoria_atendimentos_kanban k
-          ON k.matricula = e.matricula
-          AND k.periodo = e.periodo
-          AND k."sourceInstitution" = e."sourceInstitution"
-          AND (k.disciplina_codigo = e.disciplina_codigo OR k.disciplina_codigo IS NULL)
+        LEFT JOIN LATERAL (
+          SELECT k2.id, k2.status_kanban
+          FROM tutoria_atendimentos_kanban k2
+          WHERE k2.matricula = e.matricula
+            AND k2.periodo = e.periodo
+            AND k2."sourceInstitution" = e."sourceInstitution"
+            AND (k2.disciplina_codigo = e.disciplina_codigo OR k2.disciplina_codigo IS NULL)
+          ORDER BY (k2.disciplina_codigo = e.disciplina_codigo) DESC NULLS LAST, k2."updatedAt" DESC
+          LIMIT 1
+        ) k ON true
         WHERE ${whereClause};
       `),
       this.db.execute(sql`
@@ -559,11 +566,16 @@ export class TutoriaService implements OnModuleInit {
           k.data_resolucao AS kanban_data_resolucao,
           u.name AS kanban_tutor_nome
         FROM tutoria_engajamento_aluno e
-        LEFT JOIN tutoria_atendimentos_kanban k
-          ON k.matricula = e.matricula
-          AND k.periodo = e.periodo
-          AND k."sourceInstitution" = e."sourceInstitution"
-          AND (k.disciplina_codigo = e.disciplina_codigo OR k.disciplina_codigo IS NULL)
+        LEFT JOIN LATERAL (
+          SELECT *
+          FROM tutoria_atendimentos_kanban k2
+          WHERE k2.matricula = e.matricula
+            AND k2.periodo = e.periodo
+            AND k2."sourceInstitution" = e."sourceInstitution"
+            AND (k2.disciplina_codigo = e.disciplina_codigo OR k2.disciplina_codigo IS NULL)
+          ORDER BY (k2.disciplina_codigo = e.disciplina_codigo) DESC NULLS LAST, k2."updatedAt" DESC
+          LIMIT 1
+        ) k ON true
         LEFT JOIN "user" u ON u.id = k.tutor_responsavel_id
         WHERE ${whereClause}
         ORDER BY
@@ -673,11 +685,16 @@ export class TutoriaService implements OnModuleInit {
         e."updatedAt",
         k.status_kanban
       FROM tutoria_engajamento_aluno e
-      LEFT JOIN tutoria_atendimentos_kanban k
-        ON k.matricula = e.matricula
-        AND k.periodo = e.periodo
-        AND k."sourceInstitution" = e."sourceInstitution"
-        AND (k.disciplina_codigo = e.disciplina_codigo OR k.disciplina_codigo IS NULL)
+      LEFT JOIN LATERAL (
+        SELECT k2.status_kanban
+        FROM tutoria_atendimentos_kanban k2
+        WHERE k2.matricula = e.matricula
+          AND k2.periodo = e.periodo
+          AND k2."sourceInstitution" = e."sourceInstitution"
+          AND (k2.disciplina_codigo = e.disciplina_codigo OR k2.disciplina_codigo IS NULL)
+        ORDER BY (k2.disciplina_codigo = e.disciplina_codigo) DESC NULLS LAST, k2."updatedAt" DESC
+        LIMIT 1
+      ) k ON true
       WHERE ${whereClause}
       ORDER BY
         CASE WHEN e.grupo_risco_calculado = 'critico' THEN 1
@@ -699,6 +716,105 @@ export class TutoriaService implements OnModuleInit {
     const inst = (institution || 'ead').trim().toLowerCase();
 
     if (disciplinaId) {
+      if (this.cacheService) {
+        const catalogCacheKey = `tutoria:catalog:${inst}:${disciplinaId}`;
+        const catalogRows = (await this.cacheService.wrap(
+          catalogCacheKey,
+          async () =>
+            (await this.db.execute(sql`
+              SELECT DISTINCT ON (c.disciplina_id, c.atividade_id)
+                c.periodo,
+                c.disciplina_id,
+                c.disciplina_codigo,
+                c.disciplina_nome,
+                c.unidade_tematica_nome,
+                c.atividade_id,
+                c.tipo_modulo,
+                c.conteudo_nome
+              FROM tutoria_logs_atividades c
+              WHERE c."sourceInstitution" = ${inst}
+                AND c.disciplina_id = ${disciplinaId}
+              ORDER BY c.disciplina_id, c.atividade_id, c."updatedAt" DESC;
+            `)) as any[],
+          600,
+        )) as any[];
+
+        const studentRows = (await this.db.execute(sql`
+          SELECT
+            l.id,
+            l.periodo,
+            l.disciplina_id,
+            l.disciplina_codigo,
+            l.disciplina_nome,
+            l.unidade_tematica_nome,
+            l.atividade_id,
+            l.tipo_modulo,
+            l.conteudo_nome,
+            COALESCE(l.qtd_cliques_acessos, 0)::int AS qtd_cliques_acessos,
+            COALESCE(l.tempo_conteudo_minutos, '0') AS tempo_conteudo_minutos,
+            l.data_primeiro_acesso_conteudo,
+            l.data_ultimo_acesso_conteudo,
+            l.data_ultimo_acesso_disciplina,
+            l.data_ultimo_login,
+            l."updatedAt"
+          FROM tutoria_logs_atividades l
+          WHERE l."sourceInstitution" = ${inst}
+            AND l.disciplina_id = ${disciplinaId}
+            AND upper(l.matricula) = upper(${cleanMat});
+        `)) as any[];
+
+        const logByActivity = new Map<string, any>();
+        for (const row of studentRows) {
+          logByActivity.set(String(row.atividade_id), row);
+        }
+
+        const phaseRank = (ut?: string | null) => {
+          const text = String(ut || '').toLowerCase();
+          if (text.includes('apresenta')) return 0;
+          if (text.startsWith('fase 1')) return 1;
+          if (text.startsWith('fase 2')) return 2;
+          if (text.startsWith('fase 3')) return 3;
+          return 4;
+        };
+        const numActivityId = (id?: string | null) => {
+          const digits = String(id || '').replace(/[^0-9]/g, '');
+          return digits ? Number(digits) : Number.MAX_SAFE_INTEGER;
+        };
+
+        return catalogRows
+          .map((ca) => {
+            const l = logByActivity.get(String(ca.atividade_id));
+            return {
+              id: l?.id || `catalog-${ca.disciplina_id}-${ca.atividade_id}`,
+              periodo: l?.periodo || ca.periodo,
+              disciplina_id: ca.disciplina_id,
+              disciplina_codigo: l?.disciplina_codigo || ca.disciplina_codigo,
+              disciplina_nome: l?.disciplina_nome || ca.disciplina_nome,
+              unidade_tematica_nome:
+                l?.unidade_tematica_nome || ca.unidade_tematica_nome,
+              atividade_id: ca.atividade_id,
+              tipo_modulo: l?.tipo_modulo || ca.tipo_modulo,
+              conteudo_nome: l?.conteudo_nome || ca.conteudo_nome,
+              qtd_cliques_acessos: Number(l?.qtd_cliques_acessos ?? 0),
+              tempo_conteudo_minutos: String(l?.tempo_conteudo_minutos ?? '0'),
+              data_primeiro_acesso_conteudo:
+                l?.data_primeiro_acesso_conteudo ?? null,
+              data_ultimo_acesso_conteudo:
+                l?.data_ultimo_acesso_conteudo ?? null,
+              data_ultimo_acesso_disciplina:
+                l?.data_ultimo_acesso_disciplina ?? null,
+              data_ultimo_login: l?.data_ultimo_login ?? null,
+              updatedAt: l?.updatedAt ?? null,
+            };
+          })
+          .sort(
+            (a, b) =>
+              phaseRank(a.unidade_tematica_nome) -
+                phaseRank(b.unidade_tematica_nome) ||
+              numActivityId(a.atividade_id) - numActivityId(b.atividade_id),
+          );
+      }
+
       return (await this.db.execute(sql`
         WITH course_activities AS (
           SELECT DISTINCT ON (c.disciplina_id, c.atividade_id)
@@ -1968,7 +2084,9 @@ export class TutoriaService implements OnModuleInit {
     `)) as any[];
 
     if (!rows || rows.length === 0) {
-      throw new NotFoundException(`Grupo "${cleanSlug}" não encontrado ou inativo.`);
+      throw new NotFoundException(
+        `Grupo "${cleanSlug}" não encontrado ou inativo.`,
+      );
     }
 
     return rows[0];
@@ -2040,12 +2158,14 @@ export class TutoriaService implements OnModuleInit {
     `)) as any[];
 
     if (this.cacheService) {
-      await Promise.all([
-        this.cacheService.delByPattern('tutoria:*'),
-      ]).catch(() => {});
+      await Promise.all([this.cacheService.delByPattern('tutoria:*')]).catch(
+        () => {},
+      );
     }
 
-    const addedMatriculas = (inserted || []).map((r: any) => String(r.matricula));
+    const addedMatriculas = (inserted || []).map((r: any) =>
+      String(r.matricula),
+    );
     const addedCount = addedMatriculas.length;
     const skippedCount = uniqueMatriculas.length - addedCount;
 
@@ -2080,9 +2200,9 @@ export class TutoriaService implements OnModuleInit {
     `)) as any[];
 
     if (this.cacheService) {
-      await Promise.all([
-        this.cacheService.delByPattern('tutoria:*'),
-      ]).catch(() => {});
+      await Promise.all([this.cacheService.delByPattern('tutoria:*')]).catch(
+        () => {},
+      );
     }
 
     return {

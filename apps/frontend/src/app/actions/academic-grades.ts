@@ -161,6 +161,7 @@ export async function getStudentGradesHistoryAction(matricula: string, periodo?:
 
 export async function triggerSyncGradesMirrorAction(payload: {
   periodo?: string
+  instituicao?: string
   correlateAfter?: boolean
   async?: boolean
 } = {}) {
@@ -180,6 +181,7 @@ export async function triggerSyncGradesMirrorAction(payload: {
 
 export async function triggerSyncAvaCorrelateAction(payload: {
   periodo?: string
+  instituicao?: string
   turmaId?: string
   async?: boolean
 } = {}) {

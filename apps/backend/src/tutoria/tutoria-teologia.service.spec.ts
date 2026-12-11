@@ -51,11 +51,24 @@ describe('TutoriaTeologiaService & Grupo Gestão', () => {
         const sqlStr = extractSqlString(query);
         executedQueries.push(sqlStr);
 
-        if (sqlStr.includes('FROM tutoria_grupos') && sqlStr.includes('LIMIT 1')) {
-          return [{ id: 'grp-teologia-1', slug: 'teologia', nome: 'Teologia', ativo: true }];
+        if (
+          sqlStr.includes('FROM tutoria_grupos') &&
+          sqlStr.includes('LIMIT 1')
+        ) {
+          return [
+            {
+              id: 'grp-teologia-1',
+              slug: 'teologia',
+              nome: 'Teologia',
+              ativo: true,
+            },
+          ];
         }
 
-        if (sqlStr.includes('FROM tutoria_grupo_alunos tga') && sqlStr.includes('LIMIT 1')) {
+        if (
+          sqlStr.includes('FROM tutoria_grupo_alunos tga') &&
+          sqlStr.includes('LIMIT 1')
+        ) {
           if (sqlStr.includes('FORA_GRUPO')) {
             return [];
           }
@@ -70,11 +83,17 @@ describe('TutoriaTeologiaService & Grupo Gestão', () => {
           return [{ matricula: 'D2610339' }];
         }
 
-        if (sqlStr.includes('SELECT COUNT(*)::int AS total') && sqlStr.includes('tutoria_grupo_alunos')) {
+        if (
+          sqlStr.includes('SELECT COUNT(*)::int AS total') &&
+          sqlStr.includes('tutoria_grupo_alunos')
+        ) {
           return [{ total: 1 }];
         }
 
-        if (sqlStr.includes('nota_fase1') && sqlStr.includes('FROM tutoria_engajamento_aluno e')) {
+        if (
+          sqlStr.includes('nota_fase1') &&
+          sqlStr.includes('FROM tutoria_engajamento_aluno e')
+        ) {
           return [
             {
               id: 'eng-1',
@@ -96,6 +115,34 @@ describe('TutoriaTeologiaService & Grupo Gestão', () => {
           ];
         }
 
+        if (sqlStr.includes('FROM tutoria_logs_atividades c')) {
+          if (sqlStr.includes('4320')) {
+            return [];
+          }
+          return [
+            {
+              periodo: '2026-2',
+              disciplina_id: '4407',
+              disciplina_codigo: 'D1459T01-EAD-A20262',
+              disciplina_nome: 'ESPIRITUALIDADE CRISTÃ',
+              unidade_tematica_nome: 'Fase 1',
+              atividade_id: '323682',
+              tipo_modulo: 'page',
+              conteudo_nome: 'Unidade Temática 01',
+            },
+            {
+              periodo: '2026-2',
+              disciplina_id: '4407',
+              disciplina_codigo: 'D1459T01-EAD-A20262',
+              disciplina_nome: 'ESPIRITUALIDADE CRISTÃ',
+              unidade_tematica_nome: 'Fase 1',
+              atividade_id: '323683',
+              tipo_modulo: 'quiz',
+              conteudo_nome: '1ª Verificação de Aprendizagem',
+            },
+          ];
+        }
+
         if (
           sqlStr.includes('FROM course_activities ca') ||
           sqlStr.includes('FROM tutoria_logs_atividades l')
@@ -106,23 +153,25 @@ describe('TutoriaTeologiaService & Grupo Gestão', () => {
           return [
             {
               id: 'log-1',
+              disciplina_id: '4407',
+              atividade_id: '323682',
               unidade_tematica_nome: 'Fase 1',
               conteudo_nome: 'Unidade Temática 01',
               qtd_cliques_acessos: 3,
               tempo_conteudo_minutos: '12.00',
             },
-            {
-              id: 'catalog-4407-323683',
-              unidade_tematica_nome: 'Fase 1',
-              conteudo_nome: '1ª Verificação de Aprendizagem',
-              qtd_cliques_acessos: 0,
-              tempo_conteudo_minutos: '0',
-            },
           ];
         }
 
         if (sqlStr.includes('FROM academic_discente')) {
-          return [{ telefone: '62999990000', email: 'pedro@test.com', curso_nome: 'Teologia', unidade_fisica: 'Anápolis' }];
+          return [
+            {
+              telefone: '62999990000',
+              email: 'pedro@test.com',
+              curso_nome: 'Teologia',
+              unidade_fisica: 'Anápolis',
+            },
+          ];
         }
 
         if (sqlStr.includes('FROM ava_grades_report g')) {
@@ -171,7 +220,9 @@ describe('TutoriaTeologiaService & Grupo Gestão', () => {
       ],
     }).compile();
 
-    teologiaService = module.get<TutoriaTeologiaService>(TutoriaTeologiaService);
+    teologiaService = module.get<TutoriaTeologiaService>(
+      TutoriaTeologiaService,
+    );
     tutoriaService = module.get<TutoriaService>(TutoriaService);
   });
 
@@ -222,7 +273,9 @@ describe('TutoriaTeologiaService & Grupo Gestão', () => {
     expect(item.status_kanban).toBeUndefined();
 
     const engQuery = executedQueries.find(
-      (q) => q.includes('nota_fase1') && q.includes('FROM tutoria_engajamento_aluno e'),
+      (q) =>
+        q.includes('nota_fase1') &&
+        q.includes('FROM tutoria_engajamento_aluno e'),
     );
     expect(engQuery).toBeDefined();
     expect(engQuery).not.toContain('tutoria_atendimentos_kanban');
@@ -238,7 +291,9 @@ describe('TutoriaTeologiaService & Grupo Gestão', () => {
 
     // 2 do catálogo (1 acessado + 1 não acessado) + 2 faltantes vindos de lista_fase1/lista_fase2 (sem duplicar "1ª Verificação de Aprendizagem")
     expect(res.logs).toHaveLength(4);
-    expect(res.logs.filter((l: any) => l.qtd_cliques_acessos === 0)).toHaveLength(3);
+    expect(
+      res.logs.filter((l: any) => l.qtd_cliques_acessos === 0),
+    ).toHaveLength(3);
     expect(res.logs.map((l: any) => l.conteudo_nome)).toEqual([
       'Unidade Temática 01',
       '1ª Verificação de Aprendizagem',
@@ -247,10 +302,18 @@ describe('TutoriaTeologiaService & Grupo Gestão', () => {
     ]);
 
     const catalogQuery = executedQueries.find((q) =>
-      q.includes('WITH course_activities AS'),
+      q.includes('FROM tutoria_logs_atividades c'),
+    );
+    const studentQuery = executedQueries.find((q) =>
+      q.includes('FROM tutoria_logs_atividades l'),
     );
     expect(catalogQuery).toBeDefined();
-    expect(catalogQuery).toContain('LEFT JOIN tutoria_logs_atividades l');
+    expect(studentQuery).toBeDefined();
+    expect(mockCache.wrap).toHaveBeenCalledWith(
+      'tutoria:catalog:ead:4407',
+      expect.any(Function),
+      600,
+    );
 
     expect(res.discente).toMatchObject({ curso_nome: 'Teologia' });
     expect(res.grades).toEqual({
@@ -282,14 +345,18 @@ describe('TutoriaTeologiaService & Grupo Gestão', () => {
 
     expect(res.logs).toHaveLength(2);
     const catalogQuery = executedQueries.find((q) =>
-      q.includes('WITH course_activities AS'),
+      q.includes('FROM tutoria_logs_atividades c'),
     );
     expect(catalogQuery).toBeDefined();
   });
 
   it('deve bloquear consulta de detalhes (404 NotFoundException) para matrícula fora do grupo de Teologia', async () => {
     await expect(
-      teologiaService.getTeologiaStudentActivityLogs('FORA_GRUPO', '4407', 'ead'),
+      teologiaService.getTeologiaStudentActivityLogs(
+        'FORA_GRUPO',
+        '4407',
+        'ead',
+      ),
     ).rejects.toThrow(NotFoundException);
   });
 

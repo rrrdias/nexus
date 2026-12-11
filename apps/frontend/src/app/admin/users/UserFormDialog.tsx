@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -29,10 +29,12 @@ interface Group { id: string; name: string }
 interface Module { id: string; name: string }
 
 interface Props {
-  children: React.ReactNode
+  children?: React.ReactNode
   allGroups: Group[]
   allModules: Module[]
   mode: "create" | "edit"
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   userId?: string
   defaultName?: string
   defaultEmail?: string
@@ -44,15 +46,32 @@ interface Props {
 
 export function UserFormDialog({
   children, allGroups, allModules, mode,
+  open: controlledOpen, onOpenChange,
   userId, defaultName = "", defaultEmail = "", defaultUserid = "",
   defaultIsActive = true, defaultGroupIds = [], defaultModuleIds = []
 }: Props) {
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
+  const isControlled = controlledOpen !== undefined
+  const open = isControlled ? controlledOpen : internalOpen
+  const setOpen = (val: boolean) => {
+    if (!isControlled) setInternalOpen(val)
+    onOpenChange?.(val)
+  }
+
   const [selectedGroups, setSelectedGroups] = useState<string[]>(defaultGroupIds)
   const [selectedModules, setSelectedModules] = useState<string[]>(defaultModuleIds)
   const [isActive, setIsActive] = useState(defaultIsActive)
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState("")
+
+  useEffect(() => {
+    if (open) {
+      setSelectedGroups(defaultGroupIds)
+      setSelectedModules(defaultModuleIds)
+      setIsActive(defaultIsActive)
+      setError("")
+    }
+  }, [open, userId, defaultIsActive, defaultGroupIds, defaultModuleIds])
 
   function handleOpen() {
     setSelectedGroups(defaultGroupIds)
@@ -90,7 +109,7 @@ export function UserFormDialog({
 
   return (
     <>
-      <span onClick={handleOpen} className="contents">{children}</span>
+      {children ? <span onClick={handleOpen} className="contents">{children}</span> : null}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-xl md:max-w-2xl p-0 gap-0 overflow-hidden border border-slate-200/90 shadow-2xl rounded-2xl bg-white">
           {/* Header Fixo */}
@@ -117,7 +136,7 @@ export function UserFormDialog({
           </div>
 
           {/* Formulário com Área Central Rolável e Rodapé Fixo */}
-          <form onSubmit={handleSubmit} className="flex flex-col m-0">
+          <form key={userId || "new"} onSubmit={handleSubmit} className="flex flex-col m-0">
             {/* Corpo Rolável */}
             <div className="px-6 py-5 max-h-[calc(85vh-140px)] overflow-y-auto overflow-x-hidden space-y-6 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200 hover:[&::-webkit-scrollbar-thumb]:bg-slate-300">
               

@@ -10,20 +10,29 @@ import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { DB_CONNECTION } from '../db/db.provider';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { users } from '../db/schema';
+import { users, userGroups, groups } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import { IS_PUBLIC_KEY } from './public.decorator';
 
-interface UserActiveCacheEntry {
+interface UserStateCacheEntry {
   isActive: boolean;
+  isSuperAdmin: boolean;
   timestamp: number;
 }
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  // In-memory LRU-style TTL cache (30s) to avoid querying Postgres on every single sub-request
-  private static userActiveCache = new Map<string, UserActiveCacheEntry>();
+  // In-memory TTL cache (30s) to avoid querying Postgres on every single sub-request
+  private static userStateCache = new Map<string, UserStateCacheEntry>();
   private static readonly CACHE_TTL_MS = 30_000;
+
+  static clearCache(userId?: string) {
+    if (userId) {
+      JwtAuthGuard.userStateCache.delete(userId);
+    } else {
+      JwtAuthGuard.userStateCache.clear();
+    }
+  }
 
   constructor(
     private jwtService: JwtService,
@@ -58,13 +67,15 @@ export class JwtAuthGuard implements CanActivate {
 
       const userId = payload.sub;
       let isActive = false;
+      let isSuperAdmin = false;
       const now = Date.now();
-      const cached = JwtAuthGuard.userActiveCache.get(userId);
+      const cached = JwtAuthGuard.userStateCache.get(userId);
 
       if (cached && now - cached.timestamp < JwtAuthGuard.CACHE_TTL_MS) {
         isActive = cached.isActive;
+        isSuperAdmin = cached.isSuperAdmin;
       } else {
-        // Consultar banco para garantir que o usuário ainda existe e está ativo no sistema
+        // Consultar banco para garantir que o usuário ainda existe, está ativo e revalidar grupos
         const userResult = await this.db
           .select({ isActive: users.isActive })
           .from(users)
@@ -72,18 +83,29 @@ export class JwtAuthGuard implements CanActivate {
           .limit(1);
 
         if (userResult.length === 0 || !userResult[0].isActive) {
-          JwtAuthGuard.userActiveCache.delete(userId);
+          JwtAuthGuard.userStateCache.delete(userId);
           throw new UnauthorizedException('Usuário inativo ou não encontrado');
         }
 
+        const userGroupRows = await this.db
+          .select({ name: groups.name })
+          .from(userGroups)
+          .innerJoin(groups, eq(userGroups.groupId, groups.id))
+          .where(eq(userGroups.userId, userId));
+
         isActive = Boolean(userResult[0].isActive);
-        JwtAuthGuard.userActiveCache.set(userId, { isActive, timestamp: now });
+        isSuperAdmin = userGroupRows.some((g) => g.name === 'Super Admin');
+        JwtAuthGuard.userStateCache.set(userId, {
+          isActive,
+          isSuperAdmin,
+          timestamp: now,
+        });
 
         // Auto-prune cache if it grows too large (> 1000 items)
-        if (JwtAuthGuard.userActiveCache.size > 1000) {
-          for (const [key, value] of JwtAuthGuard.userActiveCache.entries()) {
+        if (JwtAuthGuard.userStateCache.size > 1000) {
+          for (const [key, value] of JwtAuthGuard.userStateCache.entries()) {
             if (now - value.timestamp > JwtAuthGuard.CACHE_TTL_MS) {
-              JwtAuthGuard.userActiveCache.delete(key);
+              JwtAuthGuard.userStateCache.delete(key);
             }
           }
         }
@@ -96,7 +118,7 @@ export class JwtAuthGuard implements CanActivate {
       request['user'] = {
         id: payload.sub,
         email: payload.email,
-        isSuperAdmin: payload.isSuperAdmin,
+        isSuperAdmin,
         isDisabled: !isActive,
       };
     } catch {

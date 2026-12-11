@@ -3,6 +3,7 @@ import {
   Inject,
   Optional,
   UnauthorizedException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { DB_CONNECTION } from '../db/db.provider';
@@ -18,9 +19,21 @@ import { eq, inArray } from 'drizzle-orm';
 import { hashPassword } from './password.util';
 import { CacheService } from '../cache/cache.service';
 import { RbacGuard } from '../auth/rbac.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SystemService } from '../system/system.service';
 import { AuditService } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
+
+const SAFE_USER_SELECT = {
+  id: users.id,
+  name: users.name,
+  email: users.email,
+  userid: users.userid,
+  isActive: users.isActive,
+  lastLoginAt: users.lastLoginAt,
+  image: users.image,
+  emailVerified: users.emailVerified,
+};
 
 type SessionUser = {
   id?: string;
@@ -49,7 +62,10 @@ export class UsersService {
 
   async getUsers(user: SessionUser) {
     this.assertSuperAdmin(user);
-    const allUsers = await this.db.select().from(users).orderBy(users.name);
+    const allUsers = await this.db
+      .select(SAFE_USER_SELECT)
+      .from(users)
+      .orderBy(users.name);
 
     if (allUsers.length === 0) return [];
 
@@ -98,7 +114,7 @@ export class UsersService {
   async getUserForEdit(userSession: SessionUser, userId: string) {
     this.assertSuperAdmin(userSession);
     const user = await this.db
-      .select()
+      .select(SAFE_USER_SELECT)
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
@@ -207,6 +223,29 @@ export class UsersService {
       updateData.password = await hashPassword(password.trim());
     }
 
+    if (userSession.id === userId) {
+      if (!updateData.isActive) {
+        throw new BadRequestException(
+          'Você não pode desativar sua própria conta.',
+        );
+      }
+      if (Array.isArray(groupIds)) {
+        const superAdminGroup = await this.db
+          .select({ id: groups.id })
+          .from(groups)
+          .where(eq(groups.name, 'Super Admin'))
+          .limit(1);
+        if (
+          superAdminGroup.length > 0 &&
+          !groupIds.includes(superAdminGroup[0].id)
+        ) {
+          throw new BadRequestException(
+            'Você não pode remover seu próprio perfil de Super Admin.',
+          );
+        }
+      }
+    }
+
     await this.db.transaction(async (tx) => {
       await tx.update(users).set(updateData).where(eq(users.id, userId));
 
@@ -230,6 +269,7 @@ export class UsersService {
     if (this.cacheService) {
       await this.cacheService.del(`rbac:user:${userId}:modules`);
     }
+    JwtAuthGuard.clearCache(userId);
     RbacGuard.clearCache(userId);
     SystemService.clearSidebarCache(userId);
 
@@ -255,11 +295,18 @@ export class UsersService {
     isActive: boolean,
   ) {
     this.assertSuperAdmin(userSession);
+    if (userSession.id === userId && !isActive) {
+      throw new BadRequestException(
+        'Você não pode desativar sua própria conta.',
+      );
+    }
+
     await this.db.update(users).set({ isActive }).where(eq(users.id, userId));
 
     if (this.cacheService) {
       await this.cacheService.del(`rbac:user:${userId}:modules`);
     }
+    JwtAuthGuard.clearCache(userId);
     RbacGuard.clearCache(userId);
     SystemService.clearSidebarCache(userId);
 
@@ -279,11 +326,16 @@ export class UsersService {
 
   async deleteUser(userSession: SessionUser, userId: string) {
     this.assertSuperAdmin(userSession);
+    if (userSession.id === userId) {
+      throw new BadRequestException('Você não pode excluir sua própria conta.');
+    }
+
     await this.db.delete(users).where(eq(users.id, userId));
 
     if (this.cacheService) {
       await this.cacheService.del(`rbac:user:${userId}:modules`);
     }
+    JwtAuthGuard.clearCache(userId);
     RbacGuard.clearCache(userId);
     SystemService.clearSidebarCache(userId);
 

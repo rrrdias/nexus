@@ -86,4 +86,14 @@ describe('AuditService', () => {
     await service.onModuleInit();
     expect(mockDb.execute).toHaveBeenCalled();
   });
+
+  it('should pass size 5000 without clamping to 100 when exporting audit logs', async () => {
+    const exported = await service.exportData({ category: 'ALL' } as any);
+    expect(exported).toHaveLength(1);
+    const limitMock =
+      mockDb.select.mock.results[1].value.from.mock.results[0].value.leftJoin
+        .mock.results[0].value.where.mock.results[0].value.orderBy.mock
+        .results[0].value.limit;
+    expect(limitMock).toHaveBeenCalledWith(5000);
+  });
 });

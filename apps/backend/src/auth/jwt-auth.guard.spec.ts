@@ -10,6 +10,7 @@ describe('JwtAuthGuard (Security Test)', () => {
   let reflector: jest.Mocked<Reflector>;
 
   beforeEach(() => {
+    JwtAuthGuard.clearCache();
     jwtService = {
       verifyAsync: jest.fn(),
     } as any;
@@ -17,6 +18,7 @@ describe('JwtAuthGuard (Security Test)', () => {
     db = {
       select: jest.fn().mockReturnThis(),
       from: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       limit: jest.fn(),
     };
@@ -73,6 +75,9 @@ describe('JwtAuthGuard (Security Test)', () => {
       email: 'test@nexus.com',
       isSuperAdmin: true,
     });
+    db.where
+      .mockReturnValueOnce(db)
+      .mockResolvedValueOnce([{ name: 'Super Admin' }]);
     db.limit.mockResolvedValue([{ isActive: true }]);
 
     const result = await guard.canActivate(ctx);
@@ -97,6 +102,7 @@ describe('JwtAuthGuard (Security Test)', () => {
       email: 'test@nexus.com',
       isSuperAdmin: false,
     });
+    db.where.mockReturnValueOnce(db);
     db.limit.mockResolvedValue([{ isActive: false }]);
 
     await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
@@ -113,6 +119,9 @@ describe('JwtAuthGuard (Security Test)', () => {
       email: 'test@nexus.com',
       isSuperAdmin: true,
     });
+    db.where
+      .mockReturnValueOnce(db)
+      .mockResolvedValueOnce([{ name: 'Super Admin' }]);
     db.limit.mockResolvedValue([{ isActive: true }]);
 
     const result = await guard.canActivate(ctx);
@@ -120,6 +129,61 @@ describe('JwtAuthGuard (Security Test)', () => {
     expect(jwtService.verifyAsync).toHaveBeenCalledWith(
       'valid.jwt.token',
       expect.objectContaining({ secret: expect.any(String) }),
+    );
+  });
+
+  it('should revalidate isSuperAdmin from database instead of trusting stale JWT claim', async () => {
+    const ctx = mockContext(
+      '/api/users',
+      '/api/users',
+      'Bearer valid.jwt.token',
+    );
+    jwtService.verifyAsync.mockResolvedValue({
+      sub: 'user-demoted-789',
+      email: 'demoted@nexus.com',
+      isSuperAdmin: true,
+    });
+    db.where
+      .mockReturnValueOnce(db)
+      .mockResolvedValueOnce([{ name: 'Tutoria' }]);
+    db.limit.mockResolvedValue([{ isActive: true }]);
+
+    const result = await guard.canActivate(ctx);
+    expect(result).toBe(true);
+    const req = ctx.switchToHttp().getRequest();
+    expect(req.user.isSuperAdmin).toBe(false);
+  });
+
+  it('should invalidate cached user state when clearCache is called', async () => {
+    jwtService.verifyAsync.mockResolvedValue({
+      sub: 'user-cached-1',
+      email: 'cached@nexus.com',
+      isSuperAdmin: true,
+    });
+    db.where
+      .mockReturnValueOnce(db)
+      .mockResolvedValueOnce([{ name: 'Super Admin' }])
+      .mockReturnValueOnce(db);
+    db.limit
+      .mockResolvedValueOnce([{ isActive: true }])
+      .mockResolvedValueOnce([{ isActive: false }]);
+
+    const ctx1 = mockContext(
+      '/api/users',
+      '/api/users',
+      'Bearer valid.jwt.token',
+    );
+    expect(await guard.canActivate(ctx1)).toBe(true);
+
+    JwtAuthGuard.clearCache('user-cached-1');
+
+    const ctx2 = mockContext(
+      '/api/users',
+      '/api/users',
+      'Bearer valid.jwt.token',
+    );
+    await expect(guard.canActivate(ctx2)).rejects.toThrow(
+      UnauthorizedException,
     );
   });
 });

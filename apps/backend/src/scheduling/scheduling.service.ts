@@ -1686,6 +1686,7 @@ export class SchedulingService implements OnModuleInit {
           or(
             eq(agendamentosMatricula.status, 'ativo'),
             eq(agendamentosMatricula.status, 'concluido'),
+            eq(agendamentosMatricula.status, 'presente'),
           ),
           isNull(agendamentosMatricula.deletedAt),
         ),
@@ -1778,7 +1779,11 @@ export class SchedulingService implements OnModuleInit {
       );
     }
 
-    if (booking.status === 'concluido' || booking.status === 'ausente') {
+    if (
+      booking.status === 'concluido' ||
+      booking.status === 'presente' ||
+      booking.status === 'ausente'
+    ) {
       throw new BadRequestException(
         'Agendamentos já concluídos ou com presença registrada não podem ser cancelados.',
       );
@@ -1827,7 +1832,11 @@ export class SchedulingService implements OnModuleInit {
         );
       }
 
-      if (booking.status === 'concluido' || booking.status === 'ausente') {
+      if (
+        booking.status === 'concluido' ||
+        booking.status === 'presente' ||
+        booking.status === 'ausente'
+      ) {
         throw new BadRequestException(
           'Agendamentos já concluídos ou com presença registrada não podem ser alterados.',
         );

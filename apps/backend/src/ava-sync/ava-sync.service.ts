@@ -88,6 +88,19 @@ export class AvaSyncService implements OnModuleInit {
       return;
     }
 
+    if (this.cacheService) {
+      const acquired = await this.cacheService.acquireLock(
+        'lock:cron:ava-sync',
+        3300,
+      );
+      if (!acquired) {
+        this.logger.warn(
+          '[AUTO-SYNC] Lock distribuído ativo em outra réplica. Ignorando disparo sobreposto.',
+        );
+        return;
+      }
+    }
+
     this.isAutoSyncRunning = true;
     const startTime = Date.now();
     this.logger.log(
@@ -116,6 +129,7 @@ export class AvaSyncService implements OnModuleInit {
       );
     } finally {
       this.isAutoSyncRunning = false;
+      await this.cacheService?.releaseLock('lock:cron:ava-sync');
     }
   }
 
@@ -731,10 +745,22 @@ export class AvaSyncService implements OnModuleInit {
 
       if (inserted > 0 && typeof this.db.execute === 'function') {
         await this.db.execute(sql`
+          WITH active_before AS (
+            SELECT COUNT(*)::int AS total
+            FROM ava_grades_report
+            WHERE "sourceInstitution" = ${institution}
+              AND (
+                enrolment_status IS NULL
+                OR enrolment_status = ''
+                OR lower(enrolment_status) LIKE '%ativ%'
+                OR lower(enrolment_status) LIKE '%matriculad%'
+              )
+          )
           UPDATE ava_grades_report
           SET enrolment_status = 'Cancelado'
           WHERE "sourceInstitution" = ${institution}
             AND "updatedAt" < ${syncStartTime.toISOString()}::timestamp
+            AND (SELECT total FROM active_before) <= ${inserted * 2}
             AND (
               enrolment_status IS NULL
               OR enrolment_status = ''
@@ -1043,10 +1069,22 @@ export class AvaSyncService implements OnModuleInit {
 
       if (inserted > 0 && typeof this.db.execute === 'function') {
         await this.db.execute(sql`
+          WITH active_before AS (
+            SELECT COUNT(*)::int AS total
+            FROM ava_progress_report
+            WHERE "sourceInstitution" = ${institution}
+              AND (
+                enrolment_status IS NULL
+                OR enrolment_status = ''
+                OR lower(enrolment_status) LIKE '%ativ%'
+                OR lower(enrolment_status) LIKE '%matriculad%'
+              )
+          )
           UPDATE ava_progress_report
           SET enrolment_status = 'Cancelado'
           WHERE "sourceInstitution" = ${institution}
             AND "updatedAt" < ${syncStartTime.toISOString()}::timestamp
+            AND (SELECT total FROM active_before) <= ${inserted * 2}
             AND (
               enrolment_status IS NULL
               OR enrolment_status = ''

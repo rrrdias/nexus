@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { escapeCsvCell } from "@/lib/csv-utils"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   exportAcademicGradesAction,
@@ -33,10 +34,39 @@ import {
   triggerSyncAvaCorrelateAction,
   triggerSyncGradesMirrorAction,
 } from "@/app/actions/academic-grades"
+import { getJobStatus } from "@/app/actions/jobs"
 import { DEFAULT_PERIOD } from "@/lib/academic-config"
+import { GRADES_UNIT_BY_SLUG, GradesUnitSlug } from "./units-config"
+
+async function pollJobUntilDone(queue: string, jobId: string) {
+  let consecutiveErrors = 0
+  while (true) {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    const statusRes = await getJobStatus(queue, jobId)
+    if (!statusRes.success) {
+      consecutiveErrors++
+      if (consecutiveErrors >= 5) {
+        throw new Error(
+          statusRes.error || "Perda de comunicação ao consultar o progresso da tarefa.",
+        )
+      }
+      continue
+    }
+    consecutiveErrors = 0
+    const job = statusRes.data
+    if (!job) continue
+    if (job.state === "completed") {
+      return job.result
+    }
+    if (job.state === "failed") {
+      throw new Error(job.failedReason || "Falha ao processar tarefa em segundo plano.")
+    }
+  }
+}
 
 interface AcademicGradesClientProps {
   embedded?: boolean
+  unitSlug?: GradesUnitSlug
 }
 
 function formatGradeValue(val: number | null | undefined, status: string) {
@@ -134,9 +164,11 @@ function GradeCellPill({
   )
 }
 
-export function AcademicGradesClient({ embedded = false }: AcademicGradesClientProps) {
+export function AcademicGradesClient({ embedded = false, unitSlug }: AcademicGradesClientProps) {
+  const unitConfig = unitSlug ? GRADES_UNIT_BY_SLUG[unitSlug] : null
   const [periodo, setPeriodo] = useState<string>(DEFAULT_PERIOD)
-  const [instituicao, setInstituicao] = useState<string>("")
+  const [instituicao, setInstituicao] = useState<string>(unitSlug || "")
+  const effectiveInstituicao = unitSlug || instituicao
   const [turmaSearchInput, setTurmaSearchInput] = useState<string>("")
   const [turmaSearchQuery, setTurmaSearchQuery] = useState<string>("")
   const [turmasPage, setTurmasPage] = useState<number>(1)
@@ -181,7 +213,7 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
     try {
       const res = await getOnlineTurmasAction({
         periodo: periodo || undefined,
-        instituicao: instituicao || undefined,
+        instituicao: effectiveInstituicao || undefined,
         search: turmaSearchQuery || undefined,
         page: turmasPage,
         pageSize: 10,
@@ -201,7 +233,7 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
     } finally {
       setLoadingTurmas(false)
     }
-  }, [periodo, instituicao, turmaSearchQuery, turmasPage, showToast])
+  }, [periodo, effectiveInstituicao, turmaSearchQuery, turmasPage, showToast])
 
   useEffect(() => {
     loadTurmas()
@@ -247,14 +279,19 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
     try {
       const res = await triggerSyncGradesMirrorAction({
         periodo: periodo || undefined,
+        instituicao: effectiveInstituicao || undefined,
         correlateAfter: true,
-        async: false,
+        async: true,
       })
       if (!res.success) {
         throw new Error(res.error)
       }
-      const mirror = res.data?.mirror
-      const corr = res.data?.correlation
+      const payload =
+        res.data?.queued && res.data?.jobId && res.data?.queue
+          ? await pollJobUntilDone(res.data.queue, res.data.jobId)
+          : res.data
+      const mirror = payload?.mirror
+      const corr = payload?.correlation
       showToast(
         `Espelhamento concluído: ${mirror?.turmasEspelhadas || 0} turmas, ${mirror?.matriculasSincronizadas || 0} matrículas e ${corr?.registrosAtualizados || 0} notas correlacionadas.`,
         "success",
@@ -273,12 +310,16 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
   const handleCorrelateSingleTurma = async (turmaId: string) => {
     setCorrelatingTurmaId(turmaId)
     try {
-      const res = await triggerSyncAvaCorrelateAction({ turmaId, async: false })
+      const res = await triggerSyncAvaCorrelateAction({ turmaId, async: true })
       if (!res.success) {
         throw new Error(res.error)
       }
+      const payload =
+        res.data?.queued && res.data?.jobId && res.data?.queue
+          ? await pollJobUntilDone(res.data.queue, res.data.jobId)
+          : res.data
       showToast(
-        `Notas AVA atualizadas: ${res.data?.updatedCount || 0} estudantes correlacionados.`,
+        `Notas AVA atualizadas: ${payload?.updatedCount || 0} estudantes correlacionados.`,
         "success",
       )
       await loadTurmas()
@@ -297,7 +338,7 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
     try {
       const res = await exportAcademicGradesAction({
         periodo: periodo || undefined,
-        instituicao: instituicao || undefined,
+        instituicao: effectiveInstituicao || undefined,
         turmaId: selectedTurma?.id,
         statusMatricula: selectedTurma ? statusMatriculaFilter : undefined,
         search: selectedTurma ? studentSearchQuery : turmaSearchQuery,
@@ -334,13 +375,8 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
         "Observação",
       ]
 
-      const escapeCsv = (value: unknown) => {
-        const s = value === null || value === undefined ? "" : String(value)
-        return `"${s.replace(/"/g, '""')}"`
-      }
-
       const csvLines = [
-        headers.map(escapeCsv).join(";"),
+        headers.map(escapeCsvCell).join(";"),
         ...rows.map((r: any) =>
           [
             r.codTurma || r.turmaId || r.turma,
@@ -364,7 +400,7 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
             r.statusConsolidacao,
             r.divergenciaMotivo || "",
           ]
-            .map(escapeCsv)
+            .map(escapeCsvCell)
             .join(";"),
         ),
       ]
@@ -375,7 +411,9 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      const suffix = selectedTurma ? selectedTurma.turma : periodo || "todas"
+      const suffix = selectedTurma
+        ? selectedTurma.turma
+        : `${unitSlug ? `${unitSlug}-` : ""}${periodo || "todas"}`
       a.download = `notas-online-${suffix}.csv`
       document.body.appendChild(a)
       a.click()
@@ -403,18 +441,34 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
     setStudentSearchQuery("")
   }
 
-  const phaseItems = detailStudent
-    ? detailPhaseTab === 1
-      ? detailStudent.notas.itensVa1
-      : detailPhaseTab === 2
-        ? detailStudent.notas.itensVa2
-        : detailStudent.notas.itensVa3
-    : []
+  const getPhaseSummary = (student: StudentGradeRowItem | null, fase: 1 | 2 | 3) => {
+    if (!student) {
+      return {
+        items: [] as StudentGradeRowItem["notas"]["itensVa1"],
+        itemsSum: null as {
+          rawSum: number
+          rawSumFormatted: string
+          rounded: number
+        } | null,
+        officialGradeStr: null as string | null,
+        officialGradeNum: null as number | null,
+        ungradedCompletedCount: 0,
+        isDecimalRoundingDiff: false,
+        isPhaseSumPartial: false,
+        missingPointsFormatted: null as string | null,
+      }
+    }
 
-  const phaseItemsSum = (() => {
+    const items =
+      fase === 1
+        ? student.notas.itensVa1
+        : fase === 2
+          ? student.notas.itensVa2
+          : student.notas.itensVa3
+
     let sum = 0
     let hasNumeric = false
-    for (const item of phaseItems) {
+    for (const item of items) {
       if (item.nota !== null && item.nota !== undefined) {
         const n = parseFloat(String(item.nota).trim().replace(",", "."))
         if (!isNaN(n)) {
@@ -423,16 +477,106 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
         }
       }
     }
-    if (!hasNumeric) return null
-    const cleanSum = Number(sum.toFixed(2))
+
+    const itemsSum = hasNumeric
+      ? (() => {
+          const cleanSum = Number(sum.toFixed(2))
+          return {
+            rawSum: cleanSum,
+            rawSumFormatted: cleanSum.toLocaleString("pt-BR", {
+              minimumFractionDigits: 0,
+              maximumFractionDigits: 2,
+            }),
+            rounded: Math.min(100, Math.ceil(Math.max(0, cleanSum))),
+          }
+        })()
+      : null
+
+    const officialRaw =
+      fase === 1
+        ? student.notas.va1
+        : fase === 2
+          ? student.notas.va2
+          : student.notas.va3
+    const officialStatus =
+      fase === 1
+        ? student.notas.va1Status
+        : fase === 2
+          ? student.notas.va2Status
+          : student.notas.va3Status
+    const officialGradeStr = formatGradeValue(officialRaw, officialStatus)
+    const officialGradeNum =
+      officialGradeStr !== null ? Number(officialGradeStr) : null
+
+    const ungradedCompletedCount = items.filter((item) => {
+      if (item.nota !== null && item.nota !== undefined) return false
+      const st = (item.status || "").toLowerCase()
+      return (
+        st.includes("conclu") ||
+        st.includes("avaliad") ||
+        st.includes("feito") ||
+        st.includes("realiz")
+      )
+    }).length
+
+    const isDecimalRoundingDiff =
+      ungradedCompletedCount === 0 &&
+      Boolean(
+        itemsSum &&
+          officialGradeNum !== null &&
+          officialGradeNum > itemsSum.rounded &&
+          officialGradeNum - itemsSum.rawSum <= 1.4,
+      )
+
+    const isPhaseSumPartial =
+      Boolean(
+        ungradedCompletedCount > 0 &&
+          (student.notas.divergenciaMotivo === "lista_notas_truncada" ||
+            (itemsSum &&
+              officialGradeNum !== null &&
+              itemsSum.rounded < officialGradeNum)),
+      ) ||
+      Boolean(
+        ungradedCompletedCount === 0 &&
+          itemsSum &&
+          officialGradeNum !== null &&
+          officialGradeNum - itemsSum.rawSum > 1.4,
+      )
+
+    const missingPointsFormatted =
+      isPhaseSumPartial &&
+      itemsSum &&
+      officialGradeNum !== null &&
+      officialGradeNum > itemsSum.rawSum
+        ? Number((officialGradeNum - itemsSum.rawSum).toFixed(2)).toLocaleString(
+            "pt-BR",
+            {
+              minimumFractionDigits: 0,
+              maximumFractionDigits: 2,
+            },
+          )
+        : null
+
     return {
-      rawSumFormatted: cleanSum.toLocaleString("pt-BR", {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 2,
-      }),
-      rounded: Math.min(100, Math.ceil(Math.max(0, cleanSum))),
+      items,
+      itemsSum,
+      officialGradeStr,
+      officialGradeNum,
+      ungradedCompletedCount,
+      isDecimalRoundingDiff,
+      isPhaseSumPartial,
+      missingPointsFormatted,
     }
-  })()
+  }
+
+  const activePhaseSummary = getPhaseSummary(detailStudent, detailPhaseTab)
+  const phaseItems = activePhaseSummary.items
+  const phaseItemsSum = activePhaseSummary.itemsSum
+  const officialPhaseGradeStr = activePhaseSummary.officialGradeStr
+  const phaseUngradedCompletedCount = activePhaseSummary.ungradedCompletedCount
+  const isDecimalRoundingDiff = activePhaseSummary.isDecimalRoundingDiff
+  const isPhaseSumPartial = activePhaseSummary.isPhaseSumPartial
+  const missingPointsFormatted = activePhaseSummary.missingPointsFormatted
 
   return (
     <div className="space-y-6 relative min-w-0 max-w-full">
@@ -452,11 +596,23 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
       {!embedded ? (
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 select-none">
           <div>
+            {unitConfig && (
+              <div className="mb-1.5">
+                <Badge className="bg-[#5E35B1]/10 text-[#5E35B1] border border-[#5E35B1]/20 hover:bg-[#5E35B1]/15 font-bold text-[10px] uppercase tracking-wider">
+                  {unitConfig.badge}
+                </Badge>
+              </div>
+            )}
             <h1 className="text-2xl font-extrabold text-navy tracking-tight flex items-center gap-2.5">
-              <Award className="w-7 h-7 text-[#5E35B1]" /> Integração de Notas (Turmas 100% Online)
+              <Award className="w-7 h-7 text-[#5E35B1]" />
+              {unitConfig
+                ? `Integração de Notas — ${unitConfig.label}`
+                : "Integração de Notas (Turmas 100% Online)"}
             </h1>
             <p className="text-sm text-[#5F6775] mt-1">
-              Espelhamento de turmas 100% online do Lyceum com status de matrícula e busca de notas VA1, VA2 e VA3 no AVA.
+              {unitConfig
+                ? unitConfig.description
+                : "Espelhamento de turmas 100% online do Lyceum com status de matrícula e busca de notas VA1, VA2 e VA3 no AVA."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -477,7 +633,13 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
               className="h-9 text-xs font-bold rounded-lg bg-[#5E35B1] hover:bg-[#4E2A96] text-white gap-1.5 shadow-sm"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncingMirror ? "animate-spin" : ""}`} />
-              {syncingMirror ? "Espelhando & Buscando Notas..." : "Espelhar Turmas & Buscar Notas AVA"}
+              {syncingMirror
+                ? unitConfig
+                  ? `Sincronizando ${unitConfig.shortLabel}...`
+                  : "Espelhando & Buscando Notas..."
+                : unitConfig
+                  ? `Sincronizar ${unitConfig.shortLabel} (Lyceum & AVA)`
+                  : "Espelhar Turmas & Buscar Notas AVA"}
             </Button>
           </div>
         </div>
@@ -589,7 +751,7 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
                 }}
                 className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
               >
-                <div className="md:col-span-5">
+                <div className={unitConfig ? "md:col-span-7" : "md:col-span-5"}>
                   <label className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider block mb-1">
                     Buscar Turma ou Disciplina
                   </label>
@@ -623,25 +785,27 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
                   </select>
                 </div>
 
-                <div className="md:col-span-2">
-                  <label className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider block mb-1">
-                    Instituição
-                  </label>
-                  <select
-                    value={instituicao}
-                    onChange={(e) => {
-                      setInstituicao(e.target.value)
-                      setTurmasPage(1)
-                    }}
-                    className="w-full h-10 text-xs rounded-lg border border-gray-300 bg-white px-3 text-navy focus:outline-none focus:border-[#5E35B1]"
-                  >
-                    <option value="">Todas as Instituições</option>
-                    <option value="UniEVANGÉLICA">UniEVANGÉLICA</option>
-                    <option value="FAEGO">FAEGO</option>
-                    <option value="FLORENCE">FLORENCE</option>
-                    <option value="RAÍZES">RAÍZES</option>
-                  </select>
-                </div>
+                {!unitConfig && (
+                  <div className="md:col-span-2">
+                    <label className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider block mb-1">
+                      Instituição
+                    </label>
+                    <select
+                      value={instituicao}
+                      onChange={(e) => {
+                        setInstituicao(e.target.value)
+                        setTurmasPage(1)
+                      }}
+                      className="w-full h-10 text-xs rounded-lg border border-gray-300 bg-white px-3 text-navy focus:outline-none focus:border-[#5E35B1]"
+                    >
+                      <option value="">Todas as Instituições</option>
+                      <option value="UniEVANGÉLICA">UniEVANGÉLICA</option>
+                      <option value="FAEGO">FAEGO</option>
+                      <option value="FLORENCE">FLORENCE</option>
+                      <option value="RAÍZES">RAÍZES</option>
+                    </select>
+                  </div>
+                )}
 
                 <div className="md:col-span-2">
                   <Button
@@ -1166,41 +1330,34 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
 
           {detailStudent && (
             <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-              {detailStudent.notas.divergenciaMotivo === "lista_notas_truncada" && (
-                <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    A lista detalhada de atividades excedeu o limite de buffer do Moodle (1.024 caracteres) sem listas por fase complementares e foi sinalizada como truncada. As notas consolidadas de VA1, VA2 e VA3 continuam preservadas.
-                  </span>
-                </div>
-              )}
-
               <div className="flex border-b border-gray-200 gap-2">
                 {([1, 2, 3] as const).map((fase) => {
-                  const count =
-                    fase === 1
-                      ? detailStudent.notas.itensVa1.length
-                      : fase === 2
-                        ? detailStudent.notas.itensVa2.length
-                        : detailStudent.notas.itensVa3.length
-                  const notaFase =
-                    fase === 1
-                      ? formatGradeValue(detailStudent.notas.va1, detailStudent.notas.va1Status)
-                      : fase === 2
-                        ? formatGradeValue(detailStudent.notas.va2, detailStudent.notas.va2Status)
-                        : formatGradeValue(detailStudent.notas.va3, detailStudent.notas.va3Status)
+                  const summaryForTab = getPhaseSummary(detailStudent, fase)
+                  const count = summaryForTab.items.length
+                  const notaFase = summaryForTab.officialGradeStr
+                  const hasPhaseTruncatedItems =
+                    summaryForTab.ungradedCompletedCount > 0 ||
+                    summaryForTab.isPhaseSumPartial
                   return (
                     <button
                       key={fase}
                       type="button"
                       onClick={() => setDetailPhaseTab(fase)}
-                      className={`pb-2.5 px-4 text-xs font-bold border-b-2 transition-colors ${
+                      className={`pb-2.5 px-4 text-xs font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 ${
                         detailPhaseTab === fase
                           ? "border-[#5E35B1] text-[#5E35B1]"
                           : "border-transparent text-[#5F6775] hover:text-navy"
                       }`}
                     >
-                      VA{fase} ({count}) {notaFase !== null ? `• ${notaFase}` : "• Pendente"}
+                      <span>
+                        VA{fase} ({count}) {notaFase !== null ? `• ${notaFase}` : "• Pendente"}
+                      </span>
+                      {hasPhaseTruncatedItems && (
+                        <AlertTriangle
+                          className="w-3.5 h-3.5 text-amber-600 shrink-0"
+                          aria-label="Etapa com itens omitidos por truncamento no Moodle"
+                        />
+                      )}
                     </button>
                   )
                 })}
@@ -1212,18 +1369,56 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {phaseItemsSum && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                      <span className="text-[#5F6775]">
-                        Somatória dos itens lançados:{" "}
-                        <strong className="font-mono text-navy">{phaseItemsSum.rawSumFormatted} pts</strong>
-                      </span>
-                      <span className="text-navy font-semibold">
-                        Nota final da etapa (arredondada):{" "}
-                        <strong className="font-mono text-sm text-[#5E35B1]">
-                          {phaseItemsSum.rounded}
-                        </strong>
-                      </span>
+                  {(phaseItemsSum || officialPhaseGradeStr !== null) && (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                        {phaseItemsSum ? (
+                          <span className="text-[#5F6775]">
+                            {isPhaseSumPartial
+                              ? "Somatória parcial dos itens detalhados: "
+                              : "Somatória dos itens lançados: "}
+                            <strong className="font-mono text-navy">
+                              {phaseItemsSum.rawSumFormatted} pts
+                            </strong>
+                            {isPhaseSumPartial && missingPointsFormatted && (
+                              <span className="text-amber-800 font-medium">
+                                {" "}(+ {missingPointsFormatted} pts omitidos no extrato)
+                              </span>
+                            )}
+                            {isDecimalRoundingDiff && (
+                              <span className="text-[#5F6775] font-normal">
+                                {" "}(diferença de arredondamento decimal das APS no AVA)
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-[#5F6775]">
+                            Itens sem nota individual detalhada no extrato
+                          </span>
+                        )}
+                        <span className="text-navy font-semibold">
+                          Nota final da etapa (AVA):{" "}
+                          <strong className="font-mono text-sm text-[#5E35B1]">
+                            {officialPhaseGradeStr ?? phaseItemsSum?.rounded}
+                          </strong>
+                        </span>
+                      </div>
+                      {isPhaseSumPartial && (
+                        <div className="flex items-start gap-2 px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                          <span>
+                              {phaseUngradedCompletedCount > 0 ? (
+                                <>
+                                  {phaseUngradedCompletedCount} atividade(s) concluída(s) nesta etapa não exibem nota individual porque o relatório do Moodle atingiu o limite de 1.024 bytes (GROUP_CONCAT). A nota final da etapa ({officialPhaseGradeStr ?? phaseItemsSum?.rounded}) já contabiliza todas elas.
+                                </>
+                              ) : (
+                              <>
+                                A soma dos itens detalhados ({phaseItemsSum?.rawSumFormatted} pts) é inferior à nota oficial da etapa ({officialPhaseGradeStr ?? phaseItemsSum?.rounded}) devido a truncamento ou itens não listados no extrato do Moodle.
+                              </>
+                            )}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
                   <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
@@ -1235,6 +1430,11 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
                       statusLower.includes("feito") ||
                       statusLower.includes("realiz")
                     const hasNota = item.nota !== null && item.nota !== undefined
+                    const showTruncatedGradeHint =
+                      !hasNota &&
+                      isConcluido &&
+                      (isPhaseSumPartial ||
+                        detailStudent.notas.divergenciaMotivo === "lista_notas_truncada")
 
                     return (
                       <div
@@ -1262,9 +1462,18 @@ export function AcademicGradesClient({ embedded = false }: AcademicGradesClientP
                             >
                               {isConcluido ? "Concluído" : item.status || "Pendente"}
                             </span>
-                            <span className="font-mono text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
-                              {item.notaMax ? `Máx: ${item.notaMax}` : "—"}
-                            </span>
+                            {showTruncatedGradeHint ? (
+                              <span
+                                title="A nota individual foi truncada pelo limite de 1.024 caracteres do relatório do Moodle, mas está inclusa na nota consolidada da etapa."
+                                className="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200"
+                              >
+                                Nota omitida (AVA)
+                              </span>
+                            ) : (
+                              <span className="font-mono text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+                                {item.notaMax ? `Máx: ${item.notaMax}` : "—"}
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>

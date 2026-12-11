@@ -8,6 +8,10 @@ export class EngagementFilterDto {
 
   @IsOptional()
   @IsString()
+  institution?: string;
+
+  @IsOptional()
+  @IsString()
   disciplinaId?: string;
 
   @IsOptional()

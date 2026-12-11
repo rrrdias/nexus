@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Search, X, RotateCcw, Download, Filter } from "lucide-react"
 import { exportAuditLogs } from "@/app/actions/audit"
 import { useNexusFeedback } from "@/components/NexusFeedbackProvider"
+import { escapeCsvCell } from "@/lib/csv-utils"
 
 export function AuditFilters() {
   const router = useRouter()
@@ -105,14 +106,10 @@ export function AuditFilters() {
       // Converte array de objetos para CSV
       const headers = Object.keys(data[0])
       const csvRows = [
-        headers.join(";"),
+        headers.map(escapeCsvCell).join(";"),
         ...data.map((row: any) =>
           headers
-            .map((field) => {
-              const val = row[field] ?? ""
-              const escaped = String(val).replace(/"/g, '""')
-              return `"${escaped}"`
-            })
+            .map((field) => escapeCsvCell(row[field]))
             .join(";")
         ),
       ]

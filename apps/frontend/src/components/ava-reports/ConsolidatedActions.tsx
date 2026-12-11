@@ -10,6 +10,7 @@ import {
   refreshAvaDataFromMoodle,
 } from "@/app/actions/ava-reports"
 import { useNexusFeedback } from "@/components/NexusFeedbackProvider"
+import { escapeCsvCell } from "@/lib/csv-utils"
 
 function formatTimePtBr(dateIso?: string | null) {
   if (!dateIso) return null
@@ -309,11 +310,4 @@ function toCsv(rows: Record<string, unknown>[]) {
   ]
 
   return lines.join("\r\n")
-}
-
-function escapeCsvCell(value: unknown) {
-  const text = String(value ?? "")
-  const safeText = /^[=+\-@]/.test(text) ? `'${text}` : text
-
-  return `"${safeText.replace(/"/g, '""')}"`
 }

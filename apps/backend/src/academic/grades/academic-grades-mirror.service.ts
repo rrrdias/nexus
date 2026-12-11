@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, notInArray, or, sql } from 'drizzle-orm';
 import { DB_CONNECTION } from '../../db/db.provider';
 import {
   academicDiscente,
@@ -18,6 +18,8 @@ import { SyncMirrorSummary } from './interfaces/academic-grades.types';
 import {
   getPeriodVariants,
   isStrictOnlineModelagem,
+  matchesGradesUnit,
+  normalizeGradesUnitKey,
   resolveEnrolmentStatus,
   resolveSourceInstitution,
 } from './utils/enrolment-resolver';
@@ -30,6 +32,35 @@ export class AcademicGradesMirrorService {
     @Inject(DB_CONNECTION) private readonly db: PostgresJsDatabase<any>,
   ) {}
 
+  private buildTurmaUnitCondition(instituicao?: string) {
+    const trimmed = (instituicao || '').trim();
+    if (!trimmed) return undefined;
+
+    const unitKey = normalizeGradesUnitKey(trimmed);
+    if (unitKey === 'florence') {
+      return or(
+        ilike(academicTurma.cursoInstituicao, '%florence%'),
+        ilike(academicTurma.cursoInstituicao, '%eefn%'),
+      );
+    }
+    if (unitKey === 'uniego') {
+      return or(
+        ilike(academicTurma.cursoInstituicao, '%faego%'),
+        ilike(academicTurma.cursoInstituicao, '%uniego%'),
+      );
+    }
+    if (unitKey === 'raizes') {
+      return or(
+        ilike(academicTurma.cursoInstituicao, '%raízes%'),
+        ilike(academicTurma.cursoInstituicao, '%raizes%'),
+      );
+    }
+    if (unitKey === 'uni') {
+      return ilike(academicTurma.cursoInstituicao, '%unievang%');
+    }
+    return ilike(academicTurma.cursoInstituicao, `%${trimmed}%`);
+  }
+
   /**
    * Espelha as turmas 100% online do Lyceum e as matrículas discentes vinculadas,
    * classificando o status (matriculado, suspenso, cancelado) e o bloqueio de lançamento.
@@ -37,6 +68,7 @@ export class AcademicGradesMirrorService {
   async syncMirror100Online(
     periodo?: string,
     onProgress?: (progress: number, step: string) => Promise<void>,
+    instituicao?: string,
   ): Promise<SyncMirrorSummary> {
     const targetPeriods =
       periodo && periodo.trim() ? [periodo.trim()] : getLyceumActivePeriods();
@@ -46,9 +78,10 @@ export class AcademicGradesMirrorService {
     const allPeriodVariants = Array.from(
       new Set(resolvedPeriods.flatMap((p) => getPeriodVariants(p))),
     );
+    const unitCondition = this.buildTurmaUnitCondition(instituicao);
 
     this.logger.log(
-      `Iniciando espelhamento de turmas 100% online para os períodos: ${allPeriodVariants.join(', ')}`,
+      `Iniciando espelhamento de turmas 100% online para os períodos: ${allPeriodVariants.join(', ')}${instituicao?.trim() ? ` (unidade: ${instituicao.trim()})` : ''}`,
     );
     if (onProgress) {
       await onProgress(10, 'Buscando turmas 100% online no catálogo Lyceum');
@@ -61,6 +94,7 @@ export class AcademicGradesMirrorService {
       .where(
         and(
           inArray(academicTurma.periodo, allPeriodVariants),
+          ...(unitCondition ? [unitCondition] : []),
           sql`(
             UPPER(TRIM(coalesce(${academicTurma.modelagem}, ''))) IN (
               'DISCIPLINA 100% ONLINE',
@@ -78,8 +112,14 @@ export class AcademicGradesMirrorService {
       )
       .orderBy(asc(academicTurma.turma));
 
-    const eligibleTurmas = rawTurmas.filter((t) =>
-      isStrictOnlineModelagem(t.modelagem),
+    const eligibleTurmas = rawTurmas.filter(
+      (t) =>
+        isStrictOnlineModelagem(t.modelagem) &&
+        matchesGradesUnit(
+          t.cursoInstituicao,
+          resolveSourceInstitution(t.cursoInstituicao),
+          instituicao,
+        ),
     );
 
     if (eligibleTurmas.length === 0) {
@@ -193,7 +233,10 @@ export class AcademicGradesMirrorService {
       ),
     );
 
-    const avaStatusByMatAndCourse = new Map<string, string>();
+    const avaCoursesByMat = new Map<
+      string,
+      Array<{ courseLower: string; status: string }>
+    >();
     const avaStatusByMat = new Map<string, string>();
 
     if (uniqueMatriculas.length > 0) {
@@ -222,8 +265,12 @@ export class AcademicGradesMirrorService {
           if (!avaStatusByMat.has(mat)) {
             avaStatusByMat.set(mat, st);
           }
-          const fullKey = `${mat}::${(r.courseFullname || '').trim().toLowerCase()}`;
-          avaStatusByMatAndCourse.set(fullKey, st);
+          const courseLower = (r.courseFullname || '').trim().toLowerCase();
+          if (courseLower) {
+            const list = avaCoursesByMat.get(mat) || [];
+            list.push({ courseLower, status: st });
+            avaCoursesByMat.set(mat, list);
+          }
         }
       }
     }
@@ -244,16 +291,17 @@ export class AcademicGradesMirrorService {
       let enrolmentStatusAva: string | null = null;
       const turmaIdToken = turmaMeta.id.toLowerCase();
       const turmaToken = turmaMeta.turma.toLowerCase();
-      for (const [k, v] of avaStatusByMatAndCourse.entries()) {
-        if (k.startsWith(`${matriculaCode}::`) && k.includes(turmaIdToken)) {
-          enrolmentStatusAva = v;
+      const matCourses = avaCoursesByMat.get(matriculaCode) || [];
+      for (const entry of matCourses) {
+        if (entry.courseLower.includes(turmaIdToken)) {
+          enrolmentStatusAva = entry.status;
           break;
         }
       }
       if (!enrolmentStatusAva) {
-        for (const [k, v] of avaStatusByMatAndCourse.entries()) {
-          if (k.startsWith(`${matriculaCode}::`) && k.includes(turmaToken)) {
-            enrolmentStatusAva = v;
+        for (const entry of matCourses) {
+          if (entry.courseLower.includes(turmaToken)) {
+            enrolmentStatusAva = entry.status;
             break;
           }
         }
@@ -332,7 +380,14 @@ export class AcademicGradesMirrorService {
       countsByTurma.set(item.turmaId, c);
     }
 
-    // 6. Persistir matrículas e atualizar totalizadores em transação atômica
+    // 6. Persistir matrículas, remover órfãs e atualizar totalizadores em transação atômica
+    const activeMatriculasByTurma = new Map<string, string[]>();
+    for (const item of matriculaPayloads) {
+      const list = activeMatriculasByTurma.get(item.turmaId) || [];
+      list.push(item.matricula);
+      activeMatriculasByTurma.set(item.turmaId, list);
+    }
+
     await this.db.transaction(async (tx) => {
       const MAT_BATCH_SIZE = 500;
       for (let i = 0; i < matriculaPayloads.length; i += MAT_BATCH_SIZE) {
@@ -360,6 +415,24 @@ export class AcademicGradesMirrorService {
               updatedAt: sql`EXCLUDED."updatedAt"`,
             },
           });
+      }
+
+      for (const turmaId of turmaIds) {
+        const activeList = activeMatriculasByTurma.get(turmaId) || [];
+        if (activeList.length > 0) {
+          await tx
+            .delete(academicOnlineMatriculas)
+            .where(
+              and(
+                eq(academicOnlineMatriculas.turmaId, turmaId),
+                notInArray(academicOnlineMatriculas.matricula, activeList),
+              ),
+            );
+        } else {
+          await tx
+            .delete(academicOnlineMatriculas)
+            .where(eq(academicOnlineMatriculas.turmaId, turmaId));
+        }
       }
 
       for (const [turmaId, counts] of countsByTurma.entries()) {

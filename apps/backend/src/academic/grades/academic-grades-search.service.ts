@@ -30,6 +30,8 @@ import {
 import {
   getCandidateSourceInstitutions,
   getPeriodVariants,
+  normalizeGradesUnitKey,
+  resolveSourceInstitution,
 } from './utils/enrolment-resolver';
 
 function toCeilGrade(raw: string | number | null | undefined): number | null {
@@ -93,6 +95,7 @@ export class AcademicGradesSearchService {
         matricula: academicOnlineMatriculas.matricula,
         turmaCodigo: academicOnlineTurmas.turma,
         periodo: academicOnlineTurmas.periodo,
+        cursoInstituicao: academicOnlineTurmas.cursoInstituicao,
         sourceInstitution: academicOnlineTurmas.sourceInstitution,
       })
       .from(academicOnlineMatriculas)
@@ -121,7 +124,11 @@ export class AcademicGradesSearchService {
       ? matriculas[0].turmaId
       : turmaCodigo;
     const periodVariants = getPeriodVariants(matriculas[0].periodo);
-    const primaryInst = matriculas[0].sourceInstitution || 'ead';
+    const resolvedFromCurso = matriculas[0].cursoInstituicao
+      ? resolveSourceInstitution(matriculas[0].cursoInstituicao)
+      : null;
+    const primaryInst =
+      resolvedFromCurso || matriculas[0].sourceInstitution || 'ead';
     const candidateInstitutions = getCandidateSourceInstitutions(primaryInst);
 
     // 2. Consultar ava_grades_report por matrícula, variantes de período, instituição e código exato do curso no AVA
@@ -379,6 +386,8 @@ export class AcademicGradesSearchService {
       await this.db
         .update(academicOnlineTurmas)
         .set({
+          sourceInstitution:
+            matchedAvaWithCourse.sourceInstitution || primaryInst,
           moodleCourseId: matchedAvaWithCourse.courseId || null,
           moodleCourseFullname: matchedAvaWithCourse.courseFullname || null,
           updatedAt: now,
@@ -388,6 +397,9 @@ export class AcademicGradesSearchService {
       await this.db
         .update(academicOnlineTurmas)
         .set({
+          ...(resolvedFromCurso
+            ? { sourceInstitution: resolvedFromCurso }
+            : {}),
           moodleCourseId: null,
           moodleCourseFullname: null,
           updatedAt: now,
@@ -401,18 +413,63 @@ export class AcademicGradesSearchService {
     return { turmaId, updatedCount: upsertRows.length };
   }
 
+  private buildOnlineTurmaUnitCondition(instituicao?: string) {
+    const inst = (instituicao || '').trim();
+    if (!inst) return undefined;
+
+    const unitKey = normalizeGradesUnitKey(inst);
+    if (unitKey === 'florence') {
+      return or(
+        eq(academicOnlineTurmas.sourceInstitution, 'eefn'),
+        ilike(academicOnlineTurmas.cursoInstituicao, '%florence%'),
+        ilike(academicOnlineTurmas.cursoInstituicao, '%eefn%'),
+      );
+    }
+    if (unitKey === 'uniego') {
+      return or(
+        eq(academicOnlineTurmas.sourceInstitution, 'uniego'),
+        ilike(academicOnlineTurmas.cursoInstituicao, '%faego%'),
+        ilike(academicOnlineTurmas.cursoInstituicao, '%uniego%'),
+      );
+    }
+    if (unitKey === 'raizes') {
+      return or(
+        eq(academicOnlineTurmas.sourceInstitution, 'raizes'),
+        ilike(academicOnlineTurmas.cursoInstituicao, '%raízes%'),
+        ilike(academicOnlineTurmas.cursoInstituicao, '%raizes%'),
+      );
+    }
+    if (unitKey === 'uni') {
+      return or(
+        eq(academicOnlineTurmas.sourceInstitution, 'uni'),
+        ilike(academicOnlineTurmas.cursoInstituicao, '%unievang%'),
+      );
+    }
+
+    const instLower = inst.toLowerCase();
+    return or(
+      eq(academicOnlineTurmas.sourceInstitution, instLower),
+      ilike(academicOnlineTurmas.cursoInstituicao, `%${inst}%`),
+    );
+  }
+
   /**
    * Executa a correlação de notas para todas as turmas 100% online espelhadas no período.
    */
   async correlateAllOnlineTurmas(
     periodo?: string,
     onProgress?: (progress: number, step: string) => Promise<void>,
+    instituicao?: string,
   ): Promise<{ turmasProcessadas: number; registrosAtualizados: number }> {
     const conditions: any[] = [];
     if (periodo && periodo.trim()) {
       conditions.push(
         inArray(academicOnlineTurmas.periodo, getPeriodVariants(periodo)),
       );
+    }
+    const unitCondition = this.buildOnlineTurmaUnitCondition(instituicao);
+    if (unitCondition) {
+      conditions.push(unitCondition);
     }
 
     const turmas = await this.db
@@ -425,16 +482,23 @@ export class AcademicGradesSearchService {
       .orderBy(asc(academicOnlineTurmas.turma));
 
     let totalUpdated = 0;
-    for (let i = 0; i < turmas.length; i++) {
-      const t = turmas[i];
-      const res = await this.correlateGradesForTurma(t.id);
-      totalUpdated += res.updatedCount;
+    const CONCURRENCY = 5;
+    for (let i = 0; i < turmas.length; i += CONCURRENCY) {
+      const batch = turmas.slice(i, i + CONCURRENCY);
+      const batchResults = await Promise.all(
+        batch.map((t) => this.correlateGradesForTurma(t.id)),
+      );
+      for (const res of batchResults) {
+        totalUpdated += res.updatedCount;
+      }
 
-      if (onProgress && (i % 5 === 0 || i === turmas.length - 1)) {
-        const pct = Math.round(((i + 1) / Math.max(1, turmas.length)) * 100);
+      if (onProgress) {
+        const processed = Math.min(i + CONCURRENCY, turmas.length);
+        const pct = Math.round((processed / Math.max(1, turmas.length)) * 100);
+        const lastTurma = batch[batch.length - 1];
         await onProgress(
           pct,
-          `Correlacionando notas (${i + 1}/${turmas.length}): ${t.turma}`,
+          `Correlacionando notas (${processed}/${turmas.length}): ${lastTurma.turma}`,
         );
       }
     }
@@ -459,15 +523,9 @@ export class AcademicGradesSearchService {
         inArray(academicOnlineTurmas.periodo, getPeriodVariants(query.periodo)),
       );
     }
-    if (query.instituicao && query.instituicao.trim()) {
-      const inst = query.instituicao.trim();
-      const instLower = inst.toLowerCase();
-      conditions.push(
-        or(
-          eq(academicOnlineTurmas.sourceInstitution, instLower),
-          ilike(academicOnlineTurmas.cursoInstituicao, `%${inst}%`),
-        ),
-      );
+    const unitCondition = this.buildOnlineTurmaUnitCondition(query.instituicao);
+    if (unitCondition) {
+      conditions.push(unitCondition);
     }
     if (query.search && query.search.trim()) {
       const s = `%${query.search.trim()}%`;
@@ -817,15 +875,11 @@ export class AcademicGradesSearchService {
         ),
       );
     }
-    if (filters.instituicao && filters.instituicao.trim()) {
-      const inst = filters.instituicao.trim();
-      const instLower = inst.toLowerCase();
-      conditions.push(
-        or(
-          eq(academicOnlineTurmas.sourceInstitution, instLower),
-          ilike(academicOnlineTurmas.cursoInstituicao, `%${inst}%`),
-        ),
-      );
+    const unitCondition = this.buildOnlineTurmaUnitCondition(
+      filters.instituicao,
+    );
+    if (unitCondition) {
+      conditions.push(unitCondition);
     }
     if (filters.statusMatricula && filters.statusMatricula !== 'todos') {
       conditions.push(

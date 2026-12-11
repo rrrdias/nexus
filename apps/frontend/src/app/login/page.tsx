@@ -12,6 +12,11 @@ export default async function LoginPage({
 }) {
   const { error } = await searchParams
 
+  const errorMessage =
+    error === "CredentialsSignin"
+      ? "Usuário ou senha incorretos. Tente novamente."
+      : "Ocorreu um erro ao tentar acessar o sistema."
+
   return (
     <div className="min-h-screen w-full flex bg-white lg:bg-gray-1">
       {/* Lado Esquerdo - Branding Institucional (Desktop) */}
@@ -101,11 +106,7 @@ export default async function LoginPage({
           {error && (
             <div className="p-3.5 rounded-xl bg-red/10 border border-red/20 text-red text-sm font-medium flex items-center gap-2.5 animate-in shake duration-300">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-              <span>
-                {error === "CredentialsSignin" 
-                  ? "Usuário ou senha incorretos. Tente novamente." 
-                  : "Ocorreu um erro ao tentar acessar o sistema."}
-              </span>
+              <span>{errorMessage}</span>
             </div>
           )}
 

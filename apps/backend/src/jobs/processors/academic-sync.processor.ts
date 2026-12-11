@@ -49,6 +49,7 @@ export class AcademicSyncProcessor extends WorkerHost {
             job.data?.correlateAfter === false ? pct : Math.round(pct * 0.6);
           await onProgress(scaled, step);
         },
+        job.data?.instituicao,
       );
 
       let correlationResult: any = null;
@@ -60,6 +61,7 @@ export class AcademicSyncProcessor extends WorkerHost {
               const scaled = 60 + Math.round(pct * 0.4);
               await onProgress(scaled, step);
             },
+            job.data?.instituicao,
           );
       }
 
@@ -83,6 +85,7 @@ export class AcademicSyncProcessor extends WorkerHost {
         : await this.gradesSearchService.correlateAllOnlineTurmas(
             job.data?.periodo,
             onProgress,
+            job.data?.instituicao,
           );
 
       await job.updateProgress({

@@ -81,6 +81,7 @@ export class JobsService {
 
   async addAcademicGradesMirrorJob(data: {
     periodo?: string;
+    instituicao?: string;
     correlateAfter?: boolean;
   }): Promise<{ jobId: string; queue: string }> {
     const activeJobs =
@@ -95,7 +96,8 @@ export class JobsService {
     const existingJob = [...activeJobs, ...waitingJobs].find(
       (j) =>
         j.name === JOB_ACADEMIC_GRADES_MIRROR &&
-        (j.data?.periodo || '') === (data.periodo || ''),
+        (j.data?.periodo || '') === (data.periodo || '') &&
+        (j.data?.instituicao || '') === (data.instituicao || ''),
     );
     if (existingJob) {
       this.logger.log(
@@ -125,6 +127,7 @@ export class JobsService {
 
   async addAcademicGradesCorrelateJob(data: {
     periodo?: string;
+    instituicao?: string;
     turmaId?: string;
   }): Promise<{ jobId: string; queue: string }> {
     const job = await this.academicQueue.add(

@@ -5,8 +5,9 @@ import { logoutAction } from "@/app/actions/auth"
 
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000 // 15 minutos de inatividade total
 
-export function IdleTimeoutProvider({ children, basePath = "" }: { children: React.ReactNode, basePath?: string }) {
+export function IdleTimeoutProvider({ children }: { children: React.ReactNode, basePath?: string }) {
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const lastActivityRef = useRef<number>(0)
 
   const resetTimer = () => {
     if (timeoutRef.current) {
@@ -25,6 +26,11 @@ export function IdleTimeoutProvider({ children, basePath = "" }: { children: Rea
     const events = ["mousedown", "mousemove", "keypress", "scroll", "touchstart", "click"]
 
     const handleActivity = () => {
+      const now = Date.now()
+      if (now - lastActivityRef.current < 2000) {
+        return
+      }
+      lastActivityRef.current = now
       resetTimer()
     }
 

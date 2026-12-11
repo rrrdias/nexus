@@ -9,15 +9,27 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 async function main() {
-  console.log('Resetando senha para admin...');
-  const newPassword = await hashPassword('admin');
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('reset.ts não pode ser executado em ambiente de produção.');
+  }
+
+  const targetEmail = process.env.RESET_USER_EMAIL?.trim();
+  const rawPassword = process.env.RESET_USER_PASSWORD?.trim();
+  if (!targetEmail || !rawPassword) {
+    throw new Error(
+      'As variáveis de ambiente RESET_USER_EMAIL e RESET_USER_PASSWORD são obrigatórias para executar o reset.',
+    );
+  }
+
+  console.log(`Resetando senha para ${targetEmail}...`);
+  const newPassword = await hashPassword(rawPassword);
 
   await db
     .update(users)
     .set({ password: newPassword })
-    .where(eq(users.email, 'rrrdias25@gmail.com'));
+    .where(eq(users.email, targetEmail));
 
-  console.log('Senha atualizada com sucesso para rrrdias25@gmail.com!');
+  console.log(`Senha atualizada com sucesso para ${targetEmail}!`);
 }
 
 main()

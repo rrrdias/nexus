@@ -3,7 +3,34 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutDashboard, Box, ShieldCheck, Users, ChevronLeft, ChevronRight, Calendar, MapPin, Clock, GraduationCap, History, Sparkles } from "lucide-react"
+import {
+  Activity,
+  Award,
+  BarChart3,
+  BookMarked,
+  BookOpen,
+  Building2,
+  Calendar,
+  CalendarCheck,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Database,
+  GraduationCap,
+  History,
+  Kanban,
+  Landmark,
+  Laptop,
+  Layers,
+  LayoutDashboard,
+  Library,
+  MapPin,
+  PieChart,
+  School,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from "lucide-react"
 
 interface SidebarClientProps {
   session: any
@@ -15,10 +42,12 @@ interface SidebarClientProps {
 export function SidebarClient({ session, modules, initials, basePath = "" }: SidebarClientProps) {
   const pathname = usePathname()
   const [isCollapsed, setIsCollapsed] = useState(false)
+  const [isMobileOpen, setIsMobileOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [isReportsOpen, setIsReportsOpen] = useState(false)
   const [isSchedulingOpen, setIsSchedulingOpen] = useState(false)
   const [isAcademicOpen, setIsAcademicOpen] = useState(false)
+  const [isAcademicGradesOpen, setIsAcademicGradesOpen] = useState(false)
   const [isTutoriaOpen, setIsTutoriaOpen] = useState(false)
   const [isTransitioning, setIsTransitioning] = useState(false)
   const [justCollapsed, setJustCollapsed] = useState(false)
@@ -42,10 +71,27 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
     if (pathname.startsWith('/academic')) {
       setIsAcademicOpen(true)
     }
+    if (pathname.startsWith('/academic/notas')) {
+      setIsAcademicGradesOpen(true)
+    }
     if (pathname.startsWith('/tutoria')) {
       setIsTutoriaOpen(true)
     }
+    setIsMobileOpen(false)
   }, [pathname])
+
+  useEffect(() => {
+    const handleToggleMobile = () => setIsMobileOpen((prev) => !prev)
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsMobileOpen(false)
+    }
+    window.addEventListener("nexus:toggle-mobile-sidebar", handleToggleMobile)
+    window.addEventListener("keydown", handleKeyDown)
+    return () => {
+      window.removeEventListener("nexus:toggle-mobile-sidebar", handleToggleMobile)
+      window.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [])
 
   const toggleSidebar = () => {
     setIsTransitioning(true)
@@ -58,6 +104,7 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
       setIsReportsOpen(false)
       setIsSchedulingOpen(false)
       setIsAcademicOpen(false)
+      setIsAcademicGradesOpen(false)
       setIsTutoriaOpen(false)
       setJustCollapsed(true)
       // collapsedUIState só ativa DEPOIS da animação (400ms)
@@ -82,29 +129,39 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
   const collapsedState = mounted ? isCollapsed : false
 
   return (
-    <aside 
-      onMouseEnter={(e) => {
-        if (justCollapsed && !isTransitioning && e.clientX <= 72) {
-          setJustCollapsed(false)
-        }
-      }}
-      onMouseMove={(e) => {
-        if (justCollapsed && !isTransitioning && e.clientX <= 72) {
-          setJustCollapsed(false)
-        }
-      }}
-      className={`bg-navy flex flex-col h-full shadow-2xl z-30 transition-all duration-300 ease-in-out relative shrink-0 ${collapsedState ? "w-[72px] overflow-visible" : "w-[208px]"}`}
-    >
-      {/* Botão de Toggle Flutuante */}
-      {mounted && (
-        <button 
-          onClick={toggleSidebar}
-          className="absolute top-5 -right-3 w-6 h-6 rounded-full bg-green-brand border-2 border-navy text-navy flex items-center justify-center shadow-lg hover:scale-110 hover:bg-green-400 active:scale-95 transition-all z-40 focus:outline-none cursor-pointer"
-          title={collapsedState ? "Expandir menu" : "Recolher menu"}
-        >
-          {collapsedState ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-        </button>
+    <>
+      {isMobileOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setIsMobileOpen(false)}
+          className="md:hidden fixed inset-0 bg-black/40 z-30"
+        />
       )}
+      <aside 
+        onMouseEnter={(e) => {
+          if (justCollapsed && !isTransitioning && e.clientX <= 72) {
+            setJustCollapsed(false)
+          }
+        }}
+        onMouseMove={(e) => {
+          if (justCollapsed && !isTransitioning && e.clientX <= 72) {
+            setJustCollapsed(false)
+          }
+        }}
+        className={`bg-navy flex flex-col h-full shadow-2xl transition-all duration-300 ease-in-out fixed md:relative inset-y-0 left-0 z-40 md:z-30 shrink-0 ${
+          isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+        } ${collapsedState ? "w-[208px] md:w-[72px] md:overflow-visible" : "w-[208px]"}`}
+      >
+        {/* Botão de Toggle Flutuante (Desktop) */}
+        {mounted && (
+          <button 
+            onClick={toggleSidebar}
+            className="hidden md:flex absolute top-5 -right-3 w-6 h-6 rounded-full bg-green-brand border-2 border-navy text-navy items-center justify-center shadow-lg hover:scale-110 hover:bg-green-400 active:scale-95 transition-all z-40 focus:outline-none cursor-pointer"
+            title={collapsedState ? "Expandir menu" : "Recolher menu"}
+          >
+            {collapsedState ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+          </button>
+        )}
 
       {/* Header com Logotipo */}
       <div className={`h-16 shrink-0 flex items-center gap-3 border-b border-white/10 select-none transition-all duration-300 ${collapsedState ? "px-2 justify-center" : "px-4"}`}>
@@ -190,7 +247,7 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
               }`}
                 >
                   <div className="flex items-center">
-                    <Box className="w-5 h-5 shrink-0 transition-transform duration-300 group-hover:scale-110" />
+                    <BarChart3 className="w-5 h-5 shrink-0 transition-transform duration-300 group-hover:scale-110" />
                     <span className={`text-[12px] font-medium whitespace-nowrap transition-all duration-300 ease-in-out overflow-hidden ${collapsedState ? "max-w-0 opacity-0 pointer-events-none ml-0" : "max-w-[180px] opacity-100 ml-3"}`}>
                       {sys.name}
                     </span>
@@ -212,23 +269,29 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
                       Relatório Acadêmico AVA
                     </div>
                     <div className="px-2 py-1 space-y-1">
-                      <Link href="/relatorios" className={`block text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
-                        Visão Geral
+                      <Link href="/relatorios" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
+                        <PieChart className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                        <span>Visão Geral</span>
                       </Link>
-                      <Link href="/relatorios/consolidado/ead" className={`block text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/ead' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
-                        EaD
+                      <Link href="/relatorios/consolidado/ead" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/ead' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
+                        <Laptop className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                        <span>EaD</span>
                       </Link>
-                      <Link href="/relatorios/consolidado/uni" className={`block text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/uni' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
-                        Online Uni
+                      <Link href="/relatorios/consolidado/uni" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/uni' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
+                        <Building2 className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                        <span>Online Uni</span>
                       </Link>
-                      <Link href="/relatorios/consolidado/uniego" className={`block text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/uniego' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
-                        Online UNIEGO
+                      <Link href="/relatorios/consolidado/uniego" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/uniego' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
+                        <Landmark className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                        <span>Online UNIEGO</span>
                       </Link>
-                      <Link href="/relatorios/consolidado/raizes" className={`block text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/raizes' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
-                        Online Raízes
+                      <Link href="/relatorios/consolidado/raizes" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/raizes' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
+                        <School className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                        <span>Online Raízes</span>
                       </Link>
-                      <Link href="/relatorios/consolidado/eefn" className={`block text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/eefn' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
-                        Online EEFN
+                      <Link href="/relatorios/consolidado/eefn" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/eefn' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
+                        <BookOpen className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                        <span>Online EEFN</span>
                       </Link>
                     </div>
                   </div>
@@ -236,26 +299,32 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
                   /* Expanded state: Accordion sub-list with direct institution links */
                   <div 
                     className={`pl-11 pr-3 space-y-1 relative before:content-[''] before:absolute before:left-5 before:top-0 before:bottom-2 before:w-[1px] before:bg-white/10 overflow-hidden transition-all duration-300 ease-in-out ${
-                      isReportsOpen && !isTransitioning ? "max-h-[300px] opacity-100 py-2" : "max-h-0 opacity-0 py-0 pointer-events-none"
+                      isReportsOpen && !isTransitioning ? "max-h-[340px] opacity-100 py-2" : "max-h-0 opacity-0 py-0 pointer-events-none"
                     }`}
                   >
-                    <Link href="/relatorios" className={`block text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
-                      Visão Geral
+                    <Link href="/relatorios" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
+                      <PieChart className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                      <span>Visão Geral</span>
                     </Link>
-                    <Link href="/relatorios/consolidado/ead" className={`block text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/ead' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
-                      EaD
+                    <Link href="/relatorios/consolidado/ead" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/ead' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
+                      <Laptop className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                      <span>EaD</span>
                     </Link>
-                    <Link href="/relatorios/consolidado/uni" className={`block text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/uni' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
-                      Online Uni
+                    <Link href="/relatorios/consolidado/uni" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/uni' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
+                      <Building2 className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                      <span>Online Uni</span>
                     </Link>
-                    <Link href="/relatorios/consolidado/uniego" className={`block text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/uniego' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
-                      Online UNIEGO
+                    <Link href="/relatorios/consolidado/uniego" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/uniego' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
+                      <Landmark className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                      <span>Online UNIEGO</span>
                     </Link>
-                    <Link href="/relatorios/consolidado/raizes" className={`block text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/raizes' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
-                      Online Raízes
+                    <Link href="/relatorios/consolidado/raizes" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/raizes' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
+                      <School className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                      <span>Online Raízes</span>
                     </Link>
-                    <Link href="/relatorios/consolidado/eefn" className={`block text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/eefn' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
-                      Online EEFN
+                    <Link href="/relatorios/consolidado/eefn" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/relatorios/consolidado/eefn' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
+                      <BookOpen className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                      <span>Online EEFN</span>
                     </Link>
                   </div>
                 )}
@@ -303,13 +372,13 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
                     </div>
                     <div className="px-2 py-1 space-y-1">
                       <Link href="/admin/scheduling" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-2 rounded-md transition-colors ${pathname === '/admin/scheduling' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/60 hover:bg-navy-light/40'}`}>
-                        <Calendar className="w-3.5 h-3.5" /> Painel Geral
+                        <CalendarCheck className="w-3.5 h-3.5 shrink-0" /> Painel Geral
                       </Link>
                       <Link href="/admin/scheduling/locals" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-2 rounded-md transition-colors ${pathname === '/admin/scheduling/locals' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/60 hover:bg-navy-light/40'}`}>
-                        <MapPin className="w-3.5 h-3.5" /> Gerenciar Polos
+                        <MapPin className="w-3.5 h-3.5 shrink-0" /> Gerenciar Polos
                       </Link>
                       <Link href="/admin/scheduling/slots" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-2 rounded-md transition-colors ${pathname === '/admin/scheduling/slots' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/60 hover:bg-navy-light/40'}`}>
-                        <Clock className="w-3.5 h-3.5" /> Datas e Vagas
+                        <Clock className="w-3.5 h-3.5 shrink-0" /> Datas e Vagas
                       </Link>
                     </div>
                   </div>
@@ -321,13 +390,13 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
                     }`}
                   >
                     <Link href="/admin/scheduling" className={`flex items-center gap-2 text-[11px] hover:text-white py-2 px-2.5 rounded-md transition-colors ${pathname === '/admin/scheduling' ? 'text-green-brand font-medium bg-white/5' : 'text-white/50 hover:bg-white/5'}`}>
-                      <Calendar className="w-3.5 h-3.5 text-green-dark" /> Painel Geral
+                      <CalendarCheck className="w-3.5 h-3.5 shrink-0 text-green-dark" /> Painel Geral
                     </Link>
                     <Link href="/admin/scheduling/locals" className={`flex items-center gap-2 text-[11px] hover:text-white py-2 px-2.5 rounded-md transition-colors ${pathname === '/admin/scheduling/locals' ? 'text-green-brand font-medium bg-white/5' : 'text-white/50 hover:bg-white/5'}`}>
-                      <MapPin className="w-3.5 h-3.5 text-green-dark" /> Gerenciar Polos
+                      <MapPin className="w-3.5 h-3.5 shrink-0 text-green-dark" /> Gerenciar Polos
                     </Link>
                     <Link href="/admin/scheduling/slots" className={`flex items-center gap-2 text-[11px] hover:text-white py-2 px-2.5 rounded-md transition-colors ${pathname === '/admin/scheduling/slots' ? 'text-green-brand font-medium bg-white/5' : 'text-white/50 hover:bg-white/5'}`}>
-                      <Clock className="w-3.5 h-3.5 text-green-dark" /> Datas e Vagas
+                      <Clock className="w-3.5 h-3.5 shrink-0 text-green-dark" /> Datas e Vagas
                     </Link>
                   </div>
                 )}
@@ -367,34 +436,100 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
                 {/* Submenu Area */}
                 {collapsedUIState ? (
                   /* Collapsed floating menu */
-                  <div className={`absolute left-full top-0 ml-3 w-52 bg-navy border border-white/10 shadow-2xl rounded-lg py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none group-hover:pointer-events-auto before:content-[''] before:absolute before:-left-16 before:-top-8 before:-bottom-8 before:w-16 ${
+                  <div className={`absolute left-full top-0 ml-3 w-56 bg-navy border border-white/10 shadow-2xl rounded-lg py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none group-hover:pointer-events-auto before:content-[''] before:absolute before:-left-16 before:-top-8 before:-bottom-8 before:w-16 ${
                     isTransitioning || justCollapsed ? "!opacity-0 !invisible !pointer-events-none" : ""
                   }`}>
                     <div className="px-4 py-1.5 border-b border-white/5 text-[11px] font-bold text-white/40 uppercase tracking-wider mb-2 select-none">
                       {sys.name}
                     </div>
                     <div className="px-2 py-1 space-y-1">
-                      <Link href="/academic" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-2 rounded-md transition-colors ${pathname === '/academic' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/60 hover:bg-navy-light/40'}`}>
-                        Consultar Registros
+                      <Link href="/academic" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-2 rounded-md transition-colors ${pathname === '/academic' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/75 hover:bg-navy-light/40'}`}>
+                        <Database className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                        <span>Consultar Registros</span>
                       </Link>
-                      <Link href="/academic/notas" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-2 rounded-md transition-colors ${pathname.startsWith('/academic/notas') ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/60 hover:bg-navy-light/40'}`}>
-                        Integração de Notas
-                      </Link>
+                      <div className="pt-1 mt-1 border-t border-white/5">
+                        <div className={`flex items-center gap-2 text-[11px] px-3 py-1.5 font-semibold ${pathname.startsWith('/academic/notas') ? 'text-green-brand' : 'text-white/60'}`}>
+                          <Award className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                          <span>Integração de Notas</span>
+                        </div>
+                        <div className="pl-3 space-y-0.5 mt-0.5">
+                          <Link href="/academic/notas/uni" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname.startsWith('/academic/notas/uni') && !pathname.startsWith('/academic/notas/uniego') ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/70 hover:bg-navy-light/40'}`}>
+                            <Building2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>UniEVANGÉLICA</span>
+                          </Link>
+                          <Link href="/academic/notas/uniego" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname.startsWith('/academic/notas/uniego') ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/70 hover:bg-navy-light/40'}`}>
+                            <Landmark className="w-3.5 h-3.5 shrink-0" />
+                            <span>FAEGO / UNIEGO</span>
+                          </Link>
+                          <Link href="/academic/notas/raizes" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname.startsWith('/academic/notas/raizes') ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/70 hover:bg-navy-light/40'}`}>
+                            <School className="w-3.5 h-3.5 shrink-0" />
+                            <span>RAÍZES</span>
+                          </Link>
+                          <Link href="/academic/notas/florence" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname.startsWith('/academic/notas/florence') ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/70 hover:bg-navy-light/40'}`}>
+                            <Library className="w-3.5 h-3.5 shrink-0" />
+                            <span>FLORENCE</span>
+                          </Link>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ) : (
                   /* Expanded list menu */
                   <div 
-                    className={`pl-11 pr-3 space-y-1 relative before:content-[''] before:absolute before:left-5 before:top-0 before:bottom-2 before:w-[1px] before:bg-white/10 overflow-hidden transition-all duration-300 ease-in-out ${
-                      isAcademicOpen && !isTransitioning ? "max-h-[300px] opacity-100 py-2" : "max-h-0 opacity-0 py-0 pointer-events-none"
+                    className={`pl-9 pr-2.5 space-y-1 relative before:content-[''] before:absolute before:left-5 before:top-0 before:bottom-2 before:w-[1px] before:bg-white/10 overflow-hidden transition-all duration-300 ease-in-out ${
+                      isAcademicOpen && !isTransitioning ? "max-h-[520px] opacity-100 py-2" : "max-h-0 opacity-0 py-0 pointer-events-none"
                     }`}
                   >
-                    <Link href="/academic" className={`flex items-center gap-2 text-[11px] hover:text-white py-2 px-2.5 rounded-md transition-colors ${pathname === '/academic' ? 'text-green-brand font-medium bg-white/5' : 'text-white/50 hover:bg-white/5'}`}>
-                      Consultar Registros
+                    <Link href="/academic" className={`flex items-center gap-2 text-[11px] hover:text-white py-2 px-2.5 rounded-md transition-colors ${pathname === '/academic' ? 'text-green-brand font-medium bg-white/5' : 'text-white/60 hover:bg-white/5'}`}>
+                      <Database className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                      <span>Consultar Registros</span>
                     </Link>
-                    <Link href="/academic/notas" className={`flex items-center gap-2 text-[11px] hover:text-white py-2 px-2.5 rounded-md transition-colors ${pathname.startsWith('/academic/notas') ? 'text-green-brand font-medium bg-white/5' : 'text-white/50 hover:bg-white/5'}`}>
-                      Integração de Notas
-                    </Link>
+
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsAcademicGradesOpen(!isAcademicGradesOpen)}
+                        aria-expanded={isAcademicGradesOpen}
+                        className={`flex items-center justify-between w-full text-[11px] hover:text-white py-2 px-2.5 rounded-md transition-colors cursor-pointer focus:outline-none ${
+                          pathname.startsWith('/academic/notas')
+                            ? 'text-green-brand font-semibold bg-white/5'
+                            : 'text-white/60 hover:bg-white/5'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Award className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                          <span className="truncate">Integração de Notas</span>
+                        </span>
+                        <ChevronRight
+                          className={`w-3.5 h-3.5 shrink-0 opacity-60 transition-transform duration-200 ${
+                            isAcademicGradesOpen ? "rotate-90" : ""
+                          }`}
+                        />
+                      </button>
+
+                      <div
+                        className={`pl-4 space-y-0.5 relative before:content-[''] before:absolute before:left-2 before:top-0 before:bottom-1.5 before:w-[1px] before:bg-white/10 overflow-hidden transition-all duration-300 ease-in-out ${
+                          isAcademicGradesOpen ? "max-h-[220px] opacity-100 py-1" : "max-h-0 opacity-0 py-0 pointer-events-none"
+                        }`}
+                      >
+                        <Link href="/academic/notas/uni" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname.startsWith('/academic/notas/uni') && !pathname.startsWith('/academic/notas/uniego') ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/65 hover:bg-white/5'}`}>
+                          <Building2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>UniEVANGÉLICA</span>
+                        </Link>
+                        <Link href="/academic/notas/uniego" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname.startsWith('/academic/notas/uniego') ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/65 hover:bg-white/5'}`}>
+                          <Landmark className="w-3.5 h-3.5 shrink-0" />
+                          <span>FAEGO / UNIEGO</span>
+                        </Link>
+                        <Link href="/academic/notas/raizes" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname.startsWith('/academic/notas/raizes') ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/65 hover:bg-white/5'}`}>
+                          <School className="w-3.5 h-3.5 shrink-0" />
+                          <span>RAÍZES</span>
+                        </Link>
+                        <Link href="/academic/notas/florence" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname.startsWith('/academic/notas/florence') ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/65 hover:bg-white/5'}`}>
+                          <Library className="w-3.5 h-3.5 shrink-0" />
+                          <span>FLORENCE</span>
+                        </Link>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -445,17 +580,20 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
                     <div className="px-2 py-1 space-y-1">
                       {hasTutoriaGeral && (
                         <>
-                          <Link href="/tutoria" className={`block text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/tutoria' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
-                            Acompanhamento
+                          <Link href="/tutoria" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/tutoria' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
+                            <Activity className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                            <span>Acompanhamento</span>
                           </Link>
-                          <Link href="/tutoria/kanban" className={`block text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/tutoria/kanban' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
-                            Atendimentos Kanban
+                          <Link href="/tutoria/kanban" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/tutoria/kanban' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
+                            <Kanban className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                            <span>Atendimentos Kanban</span>
                           </Link>
                         </>
                       )}
                       {hasTutoriaTeologia && (
-                        <Link href="/tutoria/teologia" className={`block text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/tutoria/teologia' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
-                          Teologia
+                        <Link href="/tutoria/teologia" className={`flex items-center gap-2 text-[11px] hover:text-white px-3 py-1.5 rounded-md transition-colors ${pathname === '/tutoria/teologia' ? 'bg-navy-light text-green-brand font-semibold' : 'text-white/80 hover:bg-navy-light/40 font-medium'}`}>
+                          <BookMarked className="w-3.5 h-3.5 shrink-0 text-green-brand" />
+                          <span>Teologia</span>
                         </Link>
                       )}
                     </div>
@@ -469,17 +607,20 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
                   >
                     {hasTutoriaGeral && (
                       <>
-                        <Link href="/tutoria" className={`block text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/tutoria' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
-                          Acompanhamento
+                        <Link href="/tutoria" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/tutoria' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
+                          <Activity className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                          <span>Acompanhamento</span>
                         </Link>
-                        <Link href="/tutoria/kanban" className={`block text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/tutoria/kanban' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
-                          Atendimentos Kanban
+                        <Link href="/tutoria/kanban" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/tutoria/kanban' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
+                          <Kanban className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                          <span>Atendimentos Kanban</span>
                         </Link>
                       </>
                     )}
                     {hasTutoriaTeologia && (
-                      <Link href="/tutoria/teologia" className={`block text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/tutoria/teologia' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
-                        Teologia
+                      <Link href="/tutoria/teologia" className={`flex items-center gap-2 text-[11px] hover:text-white py-1.5 px-2.5 rounded-md transition-colors ${pathname === '/tutoria/teologia' ? 'text-green-brand font-semibold bg-navy-light' : 'text-white/70 hover:bg-navy-light/40 font-medium'}`}>
+                        <BookMarked className="w-3.5 h-3.5 shrink-0 text-green-dark" />
+                        <span>Teologia</span>
                       </Link>
                     )}
                   </div>
@@ -489,9 +630,23 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
           }
 
           // Módulos normais sem filhos
-          const Icon = sys.slug === 'academic' || sys.name === 'Módulo Acadêmico' 
-            ? GraduationCap 
-            : Box;
+          const slug = (sys.slug || '').toLowerCase()
+          const Icon =
+            slug === 'academic' || sys.name === 'Módulo Acadêmico'
+              ? GraduationCap
+              : slug === 'ava'
+                ? BarChart3
+                : slug === 'tutoria' || slug === 'tutoria-teologia'
+                  ? Sparkles
+                  : slug === 'scheduling' || slug === 'backoffice'
+                    ? Calendar
+                    : slug === 'users'
+                      ? Users
+                      : slug === 'groups'
+                        ? ShieldCheck
+                        : slug === 'logs' || slug === 'audit'
+                          ? History
+                          : Layers
 
           return (
             <Link 
@@ -603,6 +758,7 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
           </>
         )}
       </nav>
-    </aside>
+      </aside>
+    </>
   )
 }

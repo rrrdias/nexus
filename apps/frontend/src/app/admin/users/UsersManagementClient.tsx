@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useDeferredValue, useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Search, X, Pencil, Trash2, Plus, Filter } from "lucide-react"
 import { UserFormDialog } from "./UserFormDialog"
@@ -9,6 +9,16 @@ import { deleteUser } from "@/app/actions/users"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import {
   filterAdminUsers,
   type UserLinkScope,
@@ -32,7 +42,23 @@ export function UsersManagementClient({
   const [linkScope, setLinkScope] = useState<UserLinkScope>("all")
   const [status, setStatus] = useState<UserStatusFilter>("all")
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [userToDelete, setUserToDelete] = useState<any | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [editingUser, setEditingUser] = useState<any | null>(null)
   const [isPending, startTransition] = useTransition()
+  const deferredSearch = useDeferredValue(search)
+
+  const groupModulesById = useMemo(() => {
+    const map = new Map<string, Array<{ id: string; name: string }>>()
+    for (const grp of Array.isArray(allGroups) ? allGroups : []) {
+      if (!grp?.id) continue
+      const mods = (Array.isArray(grp.modules) ? grp.modules : [])
+        .filter((m: any) => m?.id && m?.name)
+        .map((m: any) => ({ id: String(m.id), name: String(m.name) }))
+      map.set(String(grp.id), mods)
+    }
+    return map
+  }, [allGroups])
 
   const sortedModules = useMemo(
     () =>
@@ -45,12 +71,12 @@ export function UsersManagementClient({
   const filteredUsers = useMemo(
     () =>
       filterAdminUsers(users, allGroups, {
-        search,
+        search: deferredSearch,
         moduleId,
         linkScope,
         status,
       }),
-    [users, allGroups, search, moduleId, linkScope, status]
+    [users, allGroups, deferredSearch, moduleId, linkScope, status]
   )
 
   const hasActiveFilters =
@@ -66,15 +92,22 @@ export function UsersManagementClient({
     setStatus("all")
   }
 
-  const handleDelete = (user: any) => {
-    const label = user?.name || user?.email || "este usuário"
-    if (!window.confirm(`Deseja realmente excluir ${label}?`)) return
-
-    setDeletingId(user.id)
+  const handleDeleteConfirm = () => {
+    if (!userToDelete) return
+    const targetId = userToDelete.id
+    setDeleteError(null)
+    setDeletingId(targetId)
     startTransition(async () => {
       try {
-        await deleteUser(user.id)
+        const res = await deleteUser(targetId)
+        if (!res?.success) {
+          setDeleteError(res?.error || "Não foi possível excluir este usuário.")
+          return
+        }
+        setUserToDelete(null)
         router.refresh()
+      } catch (err: any) {
+        setDeleteError(err?.message || "Não foi possível excluir este usuário.")
       } finally {
         setDeletingId(null)
       }
@@ -194,143 +227,227 @@ export function UsersManagementClient({
 
       {/* Tabela de Usuários */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-[#F4F5F7] border-b border-gray-200">
-              <th className="text-left px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider">
-                Usuário
-              </th>
-              <th className="text-left px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider hidden md:table-cell">
-                Grupos
-              </th>
-              <th className="text-left px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider hidden lg:table-cell">
-                Sistemas Avulsos
-              </th>
-              <th className="text-center px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider">
-                Ativo
-              </th>
-              <th className="text-right px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider">
-                Ações
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {filteredUsers.length === 0 && (
-              <tr>
-                <td
-                  colSpan={5}
-                  className="text-center py-12 text-[#9AA0AC] italic"
-                >
-                  {users.length === 0
-                    ? "Nenhum usuário cadastrado."
-                    : "Nenhum usuário encontrado com os filtros aplicados."}
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-[#F4F5F7] border-b border-gray-200">
+                <th className="text-left px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">
+                  Usuário
+                </th>
+                <th className="text-left px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider hidden md:table-cell">
+                  Grupos
+                </th>
+                <th className="text-left px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider hidden lg:table-cell">
+                  Sistemas / Acesso
+                </th>
+                <th className="text-center px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">
+                  Ativo
+                </th>
+                <th className="text-right px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">
+                  Ações
+                </th>
               </tr>
-            )}
-            {filteredUsers.map((u: any) => (
-              <tr key={u.id} className="hover:bg-gray-50 transition-colors">
-                <td className="px-5 py-3.5">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-navy text-white flex items-center justify-center font-bold text-xs shrink-0">
-                      {u.name
-                        ?.split(" ")
-                        .map((n: string) => n[0])
-                        .join("")
-                        .toUpperCase()
-                        .slice(0, 2) || "??"}
-                    </div>
-                    <div>
-                      <p className="font-semibold text-navy text-sm">{u.name}</p>
-                      <p className="text-[11px] text-[#9AA0AC]">{u.email}</p>
-                      {u.userid && (
-                        <p className="text-[10px] font-mono text-[#9AA0AC]">
-                          {u.userid}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </td>
-                <td className="px-5 py-3.5 hidden md:table-cell">
-                  <div className="flex flex-wrap gap-1">
-                    {u.groups.length === 0 ? (
-                      <span className="text-[11px] text-[#9AA0AC] italic">
-                        Sem grupo
-                      </span>
-                    ) : (
-                      u.groups.map((g: any) => (
-                        <Badge
-                          key={g.id}
-                          variant="outline"
-                          className="text-[10px] border-navy text-navy"
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filteredUsers.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="text-center py-12 text-[#5F6775] italic"
+                  >
+                    {users.length === 0
+                      ? "Nenhum usuário cadastrado."
+                      : "Nenhum usuário encontrado com os filtros aplicados."}
+                  </td>
+                </tr>
+              )}
+              {filteredUsers.map((u: any) => {
+                const directIds = new Set(
+                  (Array.isArray(u.modules) ? u.modules : []).map((m: any) => String(m.id))
+                )
+                const inheritedMap = new Map<string, { id: string; name: string }>()
+                for (const g of Array.isArray(u.groups) ? u.groups : []) {
+                  const mods = groupModulesById.get(String(g.id)) || []
+                  for (const mod of mods) {
+                    if (!directIds.has(mod.id) && !inheritedMap.has(mod.id)) {
+                      inheritedMap.set(mod.id, mod)
+                    }
+                  }
+                }
+                const inheritedModules = Array.from(inheritedMap.values())
+
+                return (
+                  <tr key={u.id} className="hover:bg-gray-50 transition-colors">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-navy text-white flex items-center justify-center font-bold text-xs shrink-0">
+                          {u.name
+                            ?.split(" ")
+                            .map((n: string) => n[0])
+                            .join("")
+                            .toUpperCase()
+                            .slice(0, 2) || "??"}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-navy text-sm">{u.name}</p>
+                          <p className="text-[11px] text-[#5F6775]">{u.email}</p>
+                          {u.userid && (
+                            <p className="text-[10px] font-mono text-[#5F6775]">
+                              {u.userid}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 hidden md:table-cell">
+                      <div className="flex flex-wrap gap-1">
+                        {u.groups.length === 0 ? (
+                          <span className="text-[11px] text-[#5F6775] italic">
+                            Sem grupo
+                          </span>
+                        ) : (
+                          u.groups.map((g: any) => (
+                            <Badge
+                              key={g.id}
+                              variant="outline"
+                              className="text-[10px] border-navy text-navy"
+                            >
+                              {g.name}
+                            </Badge>
+                          ))
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 hidden lg:table-cell">
+                      <div className="flex flex-wrap gap-1">
+                        {u.modules.length === 0 && inheritedModules.length === 0 ? (
+                          <span className="text-[11px] text-[#5F6775] italic">
+                            Nenhum
+                          </span>
+                        ) : (
+                          <>
+                            {u.modules.map((m: any) => (
+                              <Badge
+                                key={`direct-${m.id}`}
+                                variant="outline"
+                                title="Vínculo direto (Avulso)"
+                                className="text-[10px] border-[#1976D2] text-[#1976D2]"
+                              >
+                                {m.name}
+                              </Badge>
+                            ))}
+                            {inheritedModules.map((m) => (
+                              <Badge
+                                key={`group-${m.id}`}
+                                variant="outline"
+                                title="Herdado via Grupo"
+                                className="text-[10px] border-slate-300 bg-slate-50 text-[#5F6775]"
+                              >
+                                {m.name} · Via Grupo
+                              </Badge>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-center">
+                      <ToggleUserButton
+                        userId={u.id}
+                        isActive={!!u.isActive}
+                        userLabel={u.name || u.email}
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="flex gap-1 justify-end">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          onClick={() => setEditingUser(u)}
+                          aria-label={`Editar ${u.name || u.email}`}
+                          className="h-8 w-8 p-0 text-[#5F6775] hover:text-navy cursor-pointer"
                         >
-                          {g.name}
-                        </Badge>
-                      ))
-                    )}
-                  </div>
-                </td>
-                <td className="px-5 py-3.5 hidden lg:table-cell">
-                  <div className="flex flex-wrap gap-1">
-                    {u.modules.length === 0 ? (
-                      <span className="text-[11px] text-[#9AA0AC] italic">
-                        Nenhum
-                      </span>
-                    ) : (
-                      u.modules.map((m: any) => (
-                        <Badge
-                          key={m.id}
-                          variant="outline"
-                          className="text-[10px] border-[#1976D2] text-[#1976D2]"
+                          <Pencil className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          disabled={isPending && deletingId === u.id}
+                          onClick={() => {
+                            setDeleteError(null)
+                            setUserToDelete(u)
+                          }}
+                          aria-label={`Excluir ${u.name || u.email}`}
+                          className="h-8 w-8 p-0 text-[#5F6775] hover:text-[#E53935] cursor-pointer"
                         >
-                          {m.name}
-                        </Badge>
-                      ))
-                    )}
-                  </div>
-                </td>
-                <td className="px-5 py-3.5 text-center">
-                  <ToggleUserButton userId={u.id} isActive={!!u.isActive} />
-                </td>
-                <td className="px-5 py-3.5 text-right">
-                  <div className="flex gap-1 justify-end">
-                    <UserFormDialog
-                      allGroups={allGroups}
-                      allModules={allModules}
-                      mode="edit"
-                      userId={u.id}
-                      defaultName={u.name ?? ""}
-                      defaultEmail={u.email}
-                      defaultUserid={u.userid ?? ""}
-                      defaultIsActive={!!u.isActive}
-                      defaultGroupIds={u.groups.map((g: any) => g.id)}
-                      defaultModuleIds={u.modules.map((m: any) => m.id)}
-                    >
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0 text-[#9AA0AC] hover:text-navy cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </Button>
-                    </UserFormDialog>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      disabled={isPending && deletingId === u.id}
-                      onClick={() => handleDelete(u)}
-                      aria-label={`Excluir ${u.name || u.email}`}
-                      className="h-8 w-8 p-0 text-[#9AA0AC] hover:text-[#E53935] cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
+
+      {/* Confirmação acessível de exclusão de usuário */}
+      <AlertDialog
+        open={Boolean(userToDelete)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            setUserToDelete(null)
+            setDeleteError(null)
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Excluir usuário &quot;{userToDelete?.name || userToDelete?.email}&quot;?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação removerá permanentemente o usuário e todos os seus vínculos com grupos e módulos.
+            </AlertDialogDescription>
+            {deleteError && (
+              <p className="text-xs font-medium text-red-600 mt-2">{deleteError}</p>
+            )}
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault()
+                handleDeleteConfirm()
+              }}
+              disabled={isPending}
+              className="bg-[#E53935] hover:bg-red-700 text-white"
+            >
+              {isPending ? "Excluindo..." : "Excluir Usuário"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Diálogo único controlado para edição de usuário */}
+      <UserFormDialog
+        allGroups={allGroups}
+        allModules={allModules}
+        mode="edit"
+        open={Boolean(editingUser)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setEditingUser(null)
+        }}
+        userId={editingUser?.id}
+        defaultName={editingUser?.name ?? ""}
+        defaultEmail={editingUser?.email ?? ""}
+        defaultUserid={editingUser?.userid ?? ""}
+        defaultIsActive={!!editingUser?.isActive}
+        defaultGroupIds={editingUser?.groups?.map((g: any) => g.id) ?? []}
+        defaultModuleIds={editingUser?.modules?.map((m: any) => m.id) ?? []}
+      />
     </div>
   )
 }

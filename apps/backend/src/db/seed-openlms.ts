@@ -4,83 +4,75 @@ import { eq } from 'drizzle-orm';
 
 async function main() {
   console.log(
-    '🌱 Semeando credenciais Moodle corretas (64-char Conduit tokens) na tabela ava_openlms...',
+    '🌱 Semeando credenciais Moodle (64-char Conduit tokens) a partir de variáveis de ambiente na tabela ava_openlms...',
   );
 
   const data = [
     {
       unidadeEns: 'UniEVANGÉLICA',
       urlSandbox: 'unievangelica-sandbox.myopenlms.net',
-      tokenSandbox:
-        'JB0lPNK5bHuGZynaGpNL75fUEB7I4YoDZfpot1jL8URXJ6xPlBbi773B90K3Oz7n',
+      tokenSandbox: process.env.OPENLMS_TOKEN_UNIEVANGELICA_SANDBOX || '',
       urlProd: 'avagrad.unievangelica.edu.br',
-      tokenProd:
-        'Jtmko5WBb1PTNSwHjThcYNtrPlhRZ05ijiJNdgP5XgPkzBrYWP1udldtNABm06La',
+      tokenProd: process.env.OPENLMS_TOKEN_UNIEVANGELICA_PROD || '',
       status: true,
     },
     {
       unidadeEns: 'EaD',
       urlSandbox: 'avaead-unievangelica-sandbox.myopenlms.net',
-      tokenSandbox:
-        '7Wynfa7j3P1seisFkEMkf0fZFkBAcQ5ZmtDIKArDPjwuHf1skDSF4ze9agA2y6Ra',
+      tokenSandbox: process.env.OPENLMS_TOKEN_EAD_SANDBOX || '',
       urlProd: 'avaead.unievangelica.edu.br',
-      tokenProd:
-        '7Wynfa7j3P1seisFkEMkf0fZFkBAcQ5ZmtDIKArDPjwuHf1skDSF4ze9agA2y6Ra',
+      tokenProd: process.env.OPENLMS_TOKEN_EAD_PROD || '',
       status: true,
     },
     {
       unidadeEns: 'Ead_Unievangelica',
       urlSandbox: 'avaead-unievangelica-sandbox.myopenlms.net',
-      tokenSandbox:
-        '7Wynfa7j3P1seisFkEMkf0fZFkBAcQ5ZmtDIKArDPjwuHf1skDSF4ze9agA2y6Ra',
+      tokenSandbox: process.env.OPENLMS_TOKEN_EAD_SANDBOX || '',
       urlProd: 'avaead.unievangelica.edu.br',
-      tokenProd:
-        '7Wynfa7j3P1seisFkEMkf0fZFkBAcQ5ZmtDIKArDPjwuHf1skDSF4ze9agA2y6Ra',
+      tokenProd: process.env.OPENLMS_TOKEN_EAD_PROD || '',
       status: true,
     },
     {
       unidadeEns: 'FAEGO',
       urlSandbox: 'faceg-sandbox.myopenlms.net',
-      tokenSandbox:
-        'JhbOfQpjF1W82qPj9ihjyukcglLWaeLjCmyh4dGAUc8MJNxIwTrjERCl3N7TsJ3u',
+      tokenSandbox: process.env.OPENLMS_TOKEN_FAEGO_SANDBOX || '',
       urlProd: 'ava.uniego.edu.br',
-      tokenProd:
-        'JhbOfQpjF1W82qPj9ihjyukcglLWaeLjCmyh4dGAUc8MJNxIwTrjERCl3N7TsJ3u',
+      tokenProd: process.env.OPENLMS_TOKEN_FAEGO_PROD || '',
       status: true,
     },
     {
       unidadeEns: 'RAÍZES',
       urlSandbox: 'raizes-sandbox.myopenlms.net',
-      tokenSandbox:
-        '9K1lgXx7sSlzBT9W7atH7xljZ1Tz07Q0HHboeOmMhNCiiC5gdonabPA0GUp6R6xa',
+      tokenSandbox: process.env.OPENLMS_TOKEN_RAIZES_SANDBOX || '',
       urlProd: 'ava.faculdaderaizes.edu.br',
-      tokenProd:
-        '9K1lgXx7sSlzBT9W7atH7xljZ1Tz07Q0HHboeOmMhNCiiC5gdonabPA0GUp6R6xa',
+      tokenProd: process.env.OPENLMS_TOKEN_RAIZES_PROD || '',
       status: true,
     },
     {
       unidadeEns: 'RAIZES',
       urlSandbox: 'raizes-sandbox.myopenlms.net',
-      tokenSandbox:
-        '9K1lgXx7sSlzBT9W7atH7xljZ1Tz07Q0HHboeOmMhNCiiC5gdonabPA0GUp6R6xa',
+      tokenSandbox: process.env.OPENLMS_TOKEN_RAIZES_SANDBOX || '',
       urlProd: 'ava.faculdaderaizes.edu.br',
-      tokenProd:
-        '9K1lgXx7sSlzBT9W7atH7xljZ1Tz07Q0HHboeOmMhNCiiC5gdonabPA0GUp6R6xa',
+      tokenProd: process.env.OPENLMS_TOKEN_RAIZES_PROD || '',
       status: true,
     },
     {
       unidadeEns: 'EEFN',
       urlSandbox: 'colegiosaee-sandbox.myopenlms.net',
-      tokenSandbox:
-        '37KzpACjJEKDhHPEEeJCioxtaIeJbASU8eKneMNnRYrzg73kbDn9sasIjMRBNkWM',
+      tokenSandbox: process.env.OPENLMS_TOKEN_EEFN_SANDBOX || '',
       urlProd: 'ava.aee.edu.br',
-      tokenProd:
-        '37KzpACjJEKDhHPEEeJCioxtaIeJbASU8eKneMNnRYrzg73kbDn9sasIjMRBNkWM',
+      tokenProd: process.env.OPENLMS_TOKEN_EEFN_PROD || '',
       status: true,
     },
   ];
 
   for (const item of data) {
+    if (!item.tokenSandbox && !item.tokenProd) {
+      console.warn(
+        `[SEED] Tokens Moodle ausentes nas variáveis de ambiente para "${item.unidadeEns}". Pulando.`,
+      );
+      continue;
+    }
     try {
       const existing = await db
         .select()

@@ -181,10 +181,20 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
   async delByPattern(pattern: string): Promise<void> {
     if (this.isRedisActive() && this.redisClient) {
       try {
-        const keys = await this.redisClient.keys(pattern);
-        if (keys.length > 0) {
-          await this.redisClient.del(...keys);
-        }
+        let cursor = '0';
+        do {
+          const [nextCursor, keys] = await this.redisClient.scan(
+            cursor,
+            'MATCH',
+            pattern,
+            'COUNT',
+            200,
+          );
+          cursor = nextCursor;
+          if (keys.length > 0) {
+            await this.redisClient.del(...keys);
+          }
+        } while (cursor !== '0');
       } catch (err: any) {
         this.logger.warn(
           `Erro ao deletar padrão "${pattern}" no Redis: ${err.message}`,
@@ -199,6 +209,41 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
         this.memoryCache.delete(key);
       }
     }
+  }
+
+  async acquireLock(lockKey: string, ttlSeconds: number): Promise<boolean> {
+    if (this.isRedisActive() && this.redisClient) {
+      try {
+        const result = await this.redisClient.set(
+          lockKey,
+          '1',
+          'EX',
+          ttlSeconds,
+          'NX',
+        );
+        return result === 'OK';
+      } catch (err: any) {
+        this.logger.warn(
+          `Erro ao adquirir lock "${lockKey}" no Redis: ${err.message}`,
+        );
+      }
+    }
+
+    const existing = this.memoryCache.get(lockKey);
+    const now = Date.now();
+    if (existing && (!existing.expiresAt || existing.expiresAt > now)) {
+      return false;
+    }
+
+    this.memoryCache.set(lockKey, {
+      value: '1',
+      expiresAt: ttlSeconds > 0 ? now + ttlSeconds * 1000 : null,
+    });
+    return true;
+  }
+
+  async releaseLock(lockKey: string): Promise<void> {
+    await this.del(lockKey);
   }
 
   async wrap<T>(

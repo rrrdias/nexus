@@ -17,38 +17,23 @@ export default function ConsolidatedLoading() {
         </div>
       </div>
 
-      {/* Top Charts Skeleton: Donut + Phase Bars */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="border-slate-200 bg-white shadow-sm rounded-2xl">
-          <CardContent className="p-6 space-y-4">
-            <div className="h-4 w-48 bg-slate-200 rounded animate-pulse" />
-            <div className="flex items-center gap-6 pt-2">
-              <div className="w-36 h-36 rounded-full border-[14px] border-slate-100 animate-pulse shrink-0" />
-              <div className="flex-1 space-y-3">
-                <div className="h-4 w-full bg-slate-100 rounded animate-pulse" />
-                <div className="h-4 w-5/6 bg-slate-100 rounded animate-pulse" />
-                <div className="h-4 w-4/6 bg-slate-100 rounded animate-pulse" />
+      {/* Top KPI Cards Skeleton: 4 cards matching ConsolidatedDashboard */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <Card key={i} className="border-slate-200 bg-white shadow-sm rounded-2xl">
+            <CardContent className="p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="h-3.5 w-28 bg-slate-200 rounded animate-pulse" />
+                <div className="h-5 w-16 bg-slate-100 rounded-full animate-pulse" />
               </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-slate-200 bg-white shadow-sm rounded-2xl">
-          <CardContent className="p-6 space-y-4">
-            <div className="h-4 w-52 bg-slate-200 rounded animate-pulse" />
-            <div className="space-y-4 pt-2">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="space-y-1.5">
-                  <div className="flex justify-between">
-                    <div className="h-3 w-24 bg-slate-100 rounded animate-pulse" />
-                    <div className="h-3 w-12 bg-slate-100 rounded animate-pulse" />
-                  </div>
-                  <div className="h-3 w-full bg-slate-100 rounded-full animate-pulse" />
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+              <div className="h-8 w-24 bg-slate-200 rounded-md animate-pulse" />
+              <div className="space-y-2 pt-1">
+                <div className="h-2.5 w-full bg-slate-100 rounded-full animate-pulse" />
+                <div className="h-2.5 w-4/5 bg-slate-100 rounded-full animate-pulse" />
+              </div>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
       {/* Filters Card Skeleton */}

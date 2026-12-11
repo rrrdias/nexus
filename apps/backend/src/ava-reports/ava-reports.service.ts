@@ -74,7 +74,7 @@ export function countUnidadesTematicas(
     for (const entry of rawList.split('|')) {
       const title = entry.split(':')[0]?.trim();
       if (!title) continue;
-      const match = title.match(/(?:unidade\s+tem[aá]tica|ut)\s*0*(\d+)/i);
+      const match = title.match(/(?:\bunidade\s+tem[aá]tica|\but)\s*0*(\d+)/i);
       if (match && match[1]) {
         const num = parseInt(match[1], 10);
         if (!Number.isNaN(num) && num > 0) {
@@ -1200,7 +1200,7 @@ export class AvaReportsService {
         .where(and(...baseConditions))
         .groupBy(avaConsolidatedReport.curso);
 
-      return (rows || [])
+      return (Array.isArray(rows) ? rows : [])
         .filter((r) => Boolean(r.curso))
         .map((r) => ({
           curso: r.curso as string,
@@ -1221,6 +1221,15 @@ export class AvaReportsService {
   }
 
   private async resolveConsolidatedWhereClause(filters: any) {
+    const { whereClause } =
+      await this.resolveConsolidatedWhereClauseWithUtMap(filters);
+    return whereClause;
+  }
+
+  private async resolveConsolidatedWhereClauseWithUtMap(filters: any): Promise<{
+    whereClause: any;
+    utMap: Array<{ curso: string; unidadesTematicas: number }> | null;
+  }> {
     const sourceInstitution = String(filters.sourceInstitution || 'ead');
     const isEad = sourceInstitution.toLowerCase() === 'ead';
     const rawUt =
@@ -1230,20 +1239,41 @@ export class AvaReportsService {
         ? Number(filters.unidades_tematicas)
         : NaN;
 
+    let utMap: Array<{ curso: string; unidadesTematicas: number }> | null =
+      null;
     let matchingCursosForUt: string[] | null = null;
     if (isEad && Number.isInteger(rawUt) && rawUt >= 0) {
       const periodoFilter =
         filters.periodo !== undefined ? filters.periodo : getDefaultPeriod();
-      const utMap = await this.getEadCourseUtMap(
-        sourceInstitution,
-        periodoFilter,
-      );
+      utMap = await this.getEadCourseUtMap(sourceInstitution, periodoFilter);
       matchingCursosForUt = utMap
         .filter((item) => item.unidadesTematicas === rawUt)
         .map((item) => item.curso);
     }
 
-    return this.buildConsolidatedConditions(filters, matchingCursosForUt);
+    return {
+      whereClause: this.buildConsolidatedConditions(
+        filters,
+        matchingCursosForUt,
+      ),
+      utMap,
+    };
+  }
+
+  private buildConsolidatedStatsCacheKey(
+    filters: Record<string, any> = {},
+  ): string {
+    const normalized: Record<string, string> = {};
+    const ignored = new Set(['page', 'size']);
+    for (const key of Object.keys(filters).sort()) {
+      if (ignored.has(key)) continue;
+      const val = filters[key];
+      if (val === undefined || val === null || String(val).trim() === '') {
+        continue;
+      }
+      normalized[key] = String(val).trim();
+    }
+    return `ava:consolidated:stats:${JSON.stringify(normalized)}`;
   }
 
   async getConsolidatedData(
@@ -1255,11 +1285,15 @@ export class AvaReportsService {
     await this.assertAvaAccess(user);
 
     try {
-      const whereClause = await this.resolveConsolidatedWhereClause(filters);
+      const { whereClause, utMap: resolvedUtMap } =
+        await this.resolveConsolidatedWhereClauseWithUtMap(filters);
       const offset = (page - 1) * size;
       const sourceInstitution = filters.sourceInstitution || 'ead';
 
-      const statsCacheKey = `ava:consolidated:stats:${JSON.stringify(filters)}`;
+      const statsCacheKey = this.buildConsolidatedStatsCacheKey({
+        ...filters,
+        sourceInstitution,
+      });
       const computeStats = async () => {
         const [res] = await this.db
           .select({
@@ -1357,15 +1391,33 @@ export class AvaReportsService {
       const total_pages = Math.ceil(total_records / size) || 1;
 
       const isEad = sourceInstitution.toLowerCase() === 'ead';
-      const data = pageRows.map((row) => ({
-        ...row,
-        diasSemAcesso: this.calculateDiasSemAcesso(row.lastaccess),
-        notaFase1: row.notaFase1 ?? '-',
-        notaFase2: row.notaFase2 ?? '-',
-        notaFase3: row.notaFase3 ?? '-',
-        mediaFinal: row.mediaFinal ?? '-',
-        ...(isEad ? this.buildEadCourseMetadata(row) : {}),
-      }));
+      let courseUtMap = new Map<string, number>();
+      if (isEad) {
+        const periodoFilter =
+          filters.periodo !== undefined ? filters.periodo : getDefaultPeriod();
+        const utEntries =
+          resolvedUtMap ??
+          (await this.getEadCourseUtMap(sourceInstitution, periodoFilter));
+        courseUtMap = new Map(
+          utEntries.map((entry) => [entry.curso, entry.unidadesTematicas]),
+        );
+      }
+
+      const data = pageRows.map((row) => {
+        const metadata = isEad ? this.buildEadCourseMetadata(row) : undefined;
+        if (metadata && row.curso && courseUtMap.has(row.curso)) {
+          metadata.unidadesTematicas = courseUtMap.get(row.curso)!;
+        }
+        return {
+          ...row,
+          diasSemAcesso: this.calculateDiasSemAcesso(row.lastaccess),
+          notaFase1: row.notaFase1 ?? '-',
+          notaFase2: row.notaFase2 ?? '-',
+          notaFase3: row.notaFase3 ?? '-',
+          mediaFinal: row.mediaFinal ?? '-',
+          ...(metadata ?? {}),
+        };
+      });
 
       const now = new Date();
       const nextSyncDate = new Date(now);
@@ -1462,9 +1514,10 @@ export class AvaReportsService {
     await this.assertAvaAccess(user);
 
     try {
-      const whereClause = await this.resolveConsolidatedWhereClause(filters);
-      const isEad =
-        String(filters.sourceInstitution || 'ead').toLowerCase() === 'ead';
+      const { whereClause, utMap: resolvedUtMap } =
+        await this.resolveConsolidatedWhereClauseWithUtMap(filters);
+      const sourceInstitution = String(filters.sourceInstitution || 'ead');
+      const isEad = sourceInstitution.toLowerCase() === 'ead';
 
       const rawData = await this.db
         .select({
@@ -1503,7 +1556,20 @@ export class AvaReportsService {
         })
         .from(avaConsolidatedReport)
         .where(whereClause)
-        .orderBy(avaConsolidatedReport.aluno, avaConsolidatedReport.curso);
+        .orderBy(avaConsolidatedReport.aluno, avaConsolidatedReport.curso)
+        .limit(25000);
+
+      let courseUtMap = new Map<string, number>();
+      if (isEad) {
+        const periodoFilter =
+          filters.periodo !== undefined ? filters.periodo : getDefaultPeriod();
+        const utEntries =
+          resolvedUtMap ??
+          (await this.getEadCourseUtMap(sourceInstitution, periodoFilter));
+        courseUtMap = new Map(
+          utEntries.map((entry) => [entry.curso, entry.unidadesTematicas]),
+        );
+      }
 
       return rawData.map((row) => {
         const {
@@ -1515,6 +1581,20 @@ export class AvaReportsService {
           notasListaFase3,
           ...rest
         } = row;
+        const metadata = isEad
+          ? this.buildEadCourseMetadata({
+              subcategoria: row.subcategoria,
+              progressoListaFase1,
+              progressoListaFase2,
+              progressoListaFase3,
+              notasListaFase1,
+              notasListaFase2,
+              notasListaFase3,
+            })
+          : undefined;
+        if (metadata && row.curso && courseUtMap.has(row.curso)) {
+          metadata.unidadesTematicas = courseUtMap.get(row.curso)!;
+        }
         return {
           ...rest,
           diasSemAcesso: this.calculateDiasSemAcesso(row.lastaccess),
@@ -1522,17 +1602,7 @@ export class AvaReportsService {
           notaFase2: row.notaFase2 ?? '-',
           notaFase3: row.notaFase3 ?? '-',
           mediaFinal: row.mediaFinal ?? '-',
-          ...(isEad
-            ? this.buildEadCourseMetadata({
-                subcategoria: row.subcategoria,
-                progressoListaFase1,
-                progressoListaFase2,
-                progressoListaFase3,
-                notasListaFase1,
-                notasListaFase2,
-                notasListaFase3,
-              })
-            : {}),
+          ...(metadata ?? {}),
         };
       });
     } catch (error) {
@@ -1707,10 +1777,10 @@ export class AvaReportsService {
           fase1ZeroCount: 0,
           fase2Below88Count: 0,
           fase3Below100Count: 0,
-          institutionsStats: [
-            {
-              id: 'ead',
-              name: 'EAD',
+          institutionsStats: ['ead', 'eefn', 'raizes', 'uni', 'uniego'].map(
+            (id) => ({
+              id,
+              name: id === 'raizes' ? 'RAÍZES' : id.toUpperCase(),
               totalStudents: 0,
               averageProgress: 0,
               averageGrade: 0,
@@ -1726,84 +1796,8 @@ export class AvaReportsService {
               fase3Below100Count: 0,
               lastSync: null,
               status: 'offline',
-            },
-            {
-              id: 'eefn',
-              name: 'EEFN',
-              totalStudents: 0,
-              averageProgress: 0,
-              averageGrade: 0,
-              belowApprovalCount: 0,
-              noAccessCount: 0,
-              fase1Below100Students: 0,
-              fase1ZeroStudents: 0,
-              fase2Below88Students: 0,
-              fase3Below100Students: 0,
-              fase1Below100Count: 0,
-              fase1ZeroCount: 0,
-              fase2Below88Count: 0,
-              fase3Below100Count: 0,
-              lastSync: null,
-              status: 'offline',
-            },
-            {
-              id: 'raizes',
-              name: 'RAÍZES',
-              totalStudents: 0,
-              averageProgress: 0,
-              averageGrade: 0,
-              belowApprovalCount: 0,
-              noAccessCount: 0,
-              fase1Below100Students: 0,
-              fase1ZeroStudents: 0,
-              fase2Below88Students: 0,
-              fase3Below100Students: 0,
-              fase1Below100Count: 0,
-              fase1ZeroCount: 0,
-              fase2Below88Count: 0,
-              fase3Below100Count: 0,
-              lastSync: null,
-              status: 'offline',
-            },
-            {
-              id: 'uni',
-              name: 'UNI',
-              totalStudents: 0,
-              averageProgress: 0,
-              averageGrade: 0,
-              belowApprovalCount: 0,
-              noAccessCount: 0,
-              fase1Below100Students: 0,
-              fase1ZeroStudents: 0,
-              fase2Below88Students: 0,
-              fase3Below100Students: 0,
-              fase1Below100Count: 0,
-              fase1ZeroCount: 0,
-              fase2Below88Count: 0,
-              fase3Below100Count: 0,
-              lastSync: null,
-              status: 'offline',
-            },
-            {
-              id: 'uniego',
-              name: 'UNIEGO',
-              totalStudents: 0,
-              averageProgress: 0,
-              averageGrade: 0,
-              belowApprovalCount: 0,
-              noAccessCount: 0,
-              fase1Below100Students: 0,
-              fase1ZeroStudents: 0,
-              fase2Below88Students: 0,
-              fase3Below100Students: 0,
-              fase1Below100Count: 0,
-              fase1ZeroCount: 0,
-              fase2Below88Count: 0,
-              fase3Below100Count: 0,
-              lastSync: null,
-              status: 'offline',
-            },
-          ],
+            }),
+          ),
         };
       }
     };

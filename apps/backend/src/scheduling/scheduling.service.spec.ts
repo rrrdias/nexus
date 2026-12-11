@@ -612,6 +612,42 @@ describe('SchedulingService (createOption stability test, RBAC, Periods & Profil
     });
   });
 
+  describe('IN-01: Prevent student cancellation/reschedule when status is presente', () => {
+    it('should forbid cancelStudentBooking when booking status is presente', async () => {
+      db.limit.mockResolvedValueOnce([
+        {
+          id: 'booking-presente-1',
+          matricula: '2026001',
+          status: 'presente',
+        },
+      ]);
+
+      await expect(
+        service.cancelStudentBooking('booking-presente-1', '2026001'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should forbid rescheduleStudentBooking when booking status is presente', async () => {
+      (db as any).for = jest.fn().mockResolvedValueOnce([
+        {
+          id: 'booking-presente-2',
+          matricula: '2026001',
+          status: 'presente',
+          opcaoId: 'opt-1',
+        },
+      ]);
+
+      await expect(
+        service.rescheduleStudentBooking(
+          'booking-presente-2',
+          '2026001',
+          'opt-2',
+          '2026-2',
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
   describe('listBookings global status counters', () => {
     it('should return total counts for presente, ausente and cancelado across all filtered records', async () => {
       db.limit.mockReturnValueOnce(db);

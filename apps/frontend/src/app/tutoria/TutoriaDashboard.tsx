@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
+import { escapeCsvCell } from "@/lib/csv-utils"
 import {
   Sparkles,
   Search,
@@ -291,6 +292,10 @@ export function TutoriaDashboard({
     showToast("Sincronização iniciada com o Moodle EaD...", "success")
     try {
       const res = await triggerTutoriaManualSync("ead")
+      if (!res || res.success === false || res.status === "error") {
+        showToast(res?.error || "Falha na sincronização.", "error")
+        return
+      }
       showToast(`Sincronização concluída! ${res.records || 0} logs processados.`, "success")
       await Promise.all([loadSummary(), loadStudents(), loadDisciplinas()])
     } catch (err: any) {
@@ -382,56 +387,59 @@ export function TutoriaDashboard({
             "Último Login AVA",
           ]
 
-      const csvRows = [headers.join(";")]
+      const csvRows = [headers.map(escapeCsvCell).join(";")]
 
       for (const r of rows) {
-        const row = isTeologia
-          ? [
-              `"${r.periodo || ""}"`,
-              `"${r.disciplina_codigo || ""}"`,
-              `"${(r.disciplina_nome || "").replace(/"/g, '""')}"`,
-              `"${r.enrolment_status || "Ativo"}"`,
-              `"${r.matricula || ""}"`,
-              `"${(r.aluno_nome || "").replace(/"/g, '""')}"`,
-              `"${r.aluno_email || ""}"`,
-              `"${r.grupo_risco_calculado || ""}"`,
-              `"${r.score_engajamento || "0"}"`,
-              `"${formatFriendlyDuration(r.tempo_total_minutos)}"`,
-              `"${formatFriendlyDuration(r.tempo_fase1_minutos)}"`,
-              `"${formatFriendlyDuration(r.tempo_fase2_minutos)}"`,
-              `"${formatFriendlyDuration(r.tempo_fase3_minutos)}"`,
-              `"${r.nota_fase1 ?? ""}"`,
-              `"${r.nota_fase2 ?? ""}"`,
-              `"${r.nota_fase3 ?? ""}"`,
-              `"${formatFriendlyDuration(r.tempo_leitura_minutos)}"`,
-              `"${formatFriendlyDuration(r.tempo_avaliacoes_minutos)}"`,
-              `"${r.total_cliques || 0}"`,
-              `"${r.total_atividades_acessadas || 0}"`,
-              `"${r.data_ultimo_acesso || ""}"`,
-              `"${r.data_ultimo_login || ""}"`,
-            ]
-          : [
-              `"${r.periodo || ""}"`,
-              `"${r.disciplina_codigo || ""}"`,
-              `"${(r.disciplina_nome || "").replace(/"/g, '""')}"`,
-              `"${r.enrolment_status || "Ativo"}"`,
-              `"${r.matricula || ""}"`,
-              `"${(r.aluno_nome || "").replace(/"/g, '""')}"`,
-              `"${r.aluno_email || ""}"`,
-              `"${r.grupo_risco_calculado || ""}"`,
-              `"${r.status_kanban || (isInactiveEnrolment(r.enrolment_status) ? "nao_aplicavel" : "sem_atendimento")}"`,
-              `"${r.score_engajamento || "0"}"`,
-              `"${formatFriendlyDuration(r.tempo_total_minutos)}"`,
-              `"${formatFriendlyDuration(r.tempo_fase1_minutos)}"`,
-              `"${formatFriendlyDuration(r.tempo_fase2_minutos)}"`,
-              `"${formatFriendlyDuration(r.tempo_fase3_minutos)}"`,
-              `"${formatFriendlyDuration(r.tempo_leitura_minutos)}"`,
-              `"${formatFriendlyDuration(r.tempo_avaliacoes_minutos)}"`,
-              `"${r.total_cliques || 0}"`,
-              `"${r.total_atividades_acessadas || 0}"`,
-              `"${r.data_ultimo_acesso || ""}"`,
-              `"${r.data_ultimo_login || ""}"`,
-            ]
+        const row = (
+          isTeologia
+            ? [
+                r.periodo || "",
+                r.disciplina_codigo || "",
+                r.disciplina_nome || "",
+                r.enrolment_status || "Ativo",
+                r.matricula || "",
+                r.aluno_nome || "",
+                r.aluno_email || "",
+                r.grupo_risco_calculado || "",
+                r.score_engajamento || "0",
+                formatFriendlyDuration(r.tempo_total_minutos),
+                formatFriendlyDuration(r.tempo_fase1_minutos),
+                formatFriendlyDuration(r.tempo_fase2_minutos),
+                formatFriendlyDuration(r.tempo_fase3_minutos),
+                r.nota_fase1 ?? "",
+                r.nota_fase2 ?? "",
+                r.nota_fase3 ?? "",
+                formatFriendlyDuration(r.tempo_leitura_minutos),
+                formatFriendlyDuration(r.tempo_avaliacoes_minutos),
+                r.total_cliques || 0,
+                r.total_atividades_acessadas || 0,
+                r.data_ultimo_acesso || "",
+                r.data_ultimo_login || "",
+              ]
+            : [
+                r.periodo || "",
+                r.disciplina_codigo || "",
+                r.disciplina_nome || "",
+                r.enrolment_status || "Ativo",
+                r.matricula || "",
+                r.aluno_nome || "",
+                r.aluno_email || "",
+                r.grupo_risco_calculado || "",
+                r.status_kanban ||
+                  (isInactiveEnrolment(r.enrolment_status) ? "nao_aplicavel" : "sem_atendimento"),
+                r.score_engajamento || "0",
+                formatFriendlyDuration(r.tempo_total_minutos),
+                formatFriendlyDuration(r.tempo_fase1_minutos),
+                formatFriendlyDuration(r.tempo_fase2_minutos),
+                formatFriendlyDuration(r.tempo_fase3_minutos),
+                formatFriendlyDuration(r.tempo_leitura_minutos),
+                formatFriendlyDuration(r.tempo_avaliacoes_minutos),
+                r.total_cliques || 0,
+                r.total_atividades_acessadas || 0,
+                r.data_ultimo_acesso || "",
+                r.data_ultimo_login || "",
+              ]
+        ).map(escapeCsvCell)
         csvRows.push(row.join(";"))
       }
 

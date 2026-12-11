@@ -185,4 +185,44 @@ describe('AcademicGradesController', () => {
       data: [{ matricula: '2026001' }],
     });
   });
+
+  it('should scope syncMirror and syncAvaCorrelate by instituicao when provided', async () => {
+    const syncRes = await controller.syncMirror({
+      periodo: '2026-2',
+      instituicao: 'florence',
+    });
+    expect(mirrorService.syncMirror100Online).toHaveBeenCalledWith(
+      '2026-2',
+      undefined,
+      'florence',
+    );
+    expect(searchService.correlateAllOnlineTurmas).toHaveBeenCalledWith(
+      '2026-2',
+      undefined,
+      'florence',
+    );
+    expect(syncRes.status).toBe('completed');
+
+    await controller.syncMirror({
+      periodo: '2026-2',
+      instituicao: 'uniego',
+      correlateAfter: true,
+      async: true,
+    });
+    expect(jobsService.addAcademicGradesMirrorJob).toHaveBeenCalledWith({
+      periodo: '2026-2',
+      correlateAfter: true,
+      instituicao: 'uniego',
+    });
+
+    await controller.syncAvaCorrelate({
+      periodo: '2026-2',
+      instituicao: 'raizes',
+    });
+    expect(searchService.correlateAllOnlineTurmas).toHaveBeenCalledWith(
+      '2026-2',
+      undefined,
+      'raizes',
+    );
+  });
 });

@@ -227,7 +227,7 @@ export function ActivityListDialog({
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-4xl sm:max-w-4xl md:max-w-4xl w-[94vw] p-0 border-0 shadow-2xl rounded-2xl overflow-hidden bg-white select-text">
-        <div className="p-6 md:p-8 max-h-[88vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] space-y-6">
+        <div className="p-6 md:p-8 max-h-[88vh] overflow-y-auto space-y-6">
           
           {/* Header */}
           <DialogHeader className="border-b border-slate-100 pb-4">

@@ -121,7 +121,36 @@ export class SystemService {
     return uniqueModules;
   }
 
+  private static adminDashboardCache: {
+    data: any;
+    timestamp: number;
+  } | null = null;
+  private static readonly DASHBOARD_CACHE_TTL_MS = 60_000;
+
   async getSystemAdminDashboardStats() {
+    if (this.cacheService) {
+      return this.cacheService.wrap(
+        'system:admin:dashboard:stats',
+        () => this.computeSystemAdminDashboardStats(),
+        60,
+      );
+    }
+
+    const now = Date.now();
+    if (
+      SystemService.adminDashboardCache &&
+      now - SystemService.adminDashboardCache.timestamp <
+        SystemService.DASHBOARD_CACHE_TTL_MS
+    ) {
+      return SystemService.adminDashboardCache.data;
+    }
+
+    const fresh = await this.computeSystemAdminDashboardStats();
+    SystemService.adminDashboardCache = { data: fresh, timestamp: now };
+    return fresh;
+  }
+
+  private async computeSystemAdminDashboardStats() {
     try {
       const startTime = Date.now();
 
@@ -206,7 +235,7 @@ export class SystemService {
           id: inst,
           name: inst.toUpperCase(),
           status: lastSync ? 'success' : 'offline',
-          latency: lastSync ? Math.floor(Math.random() * 20) + 15 : 0,
+          latency: lastSync ? dbLatency : 0,
           lastSync: lastSync ? lastSync.toISOString() : null,
         };
       });

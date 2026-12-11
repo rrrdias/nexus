@@ -1,6 +1,7 @@
 import { config } from 'dotenv';
 config();
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import helmet from 'helmet';
@@ -10,7 +11,8 @@ import { getAllowedCorsOrigins, isOriginAllowed } from './config/app-config';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.set('trust proxy', 1);
 
   // 1. Security Headers (Helmet)
   app.use(

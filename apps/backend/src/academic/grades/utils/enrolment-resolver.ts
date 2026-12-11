@@ -1,6 +1,59 @@
 import { AcademicOnlineStatusMatricula } from '../../../db/schema';
 import { EnrolmentResolution } from '../interfaces/academic-grades.types';
 
+export type GradesUnitKey = 'uni' | 'uniego' | 'raizes' | 'florence';
+
+export function normalizeGradesUnitKey(
+  instituicao?: string | null,
+): GradesUnitKey | null {
+  const norm = (instituicao || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!norm) return null;
+  if (
+    norm === 'florence' ||
+    norm.includes('florence') ||
+    norm === 'eefn' ||
+    norm.includes('eefn')
+  ) {
+    return 'florence';
+  }
+  if (
+    norm === 'uniego' ||
+    norm === 'faego' ||
+    norm.includes('faego') ||
+    norm.includes('uniego')
+  ) {
+    return 'uniego';
+  }
+  if (norm === 'raizes' || norm.includes('raizes')) return 'raizes';
+  if (norm === 'uni' || norm.includes('unievang')) return 'uni';
+  return null;
+}
+
+export function matchesGradesUnit(
+  cursoInstituicao: string | null | undefined,
+  sourceInstitution: string | null | undefined,
+  unitFilter: string | null | undefined,
+): boolean {
+  const trimmed = (unitFilter || '').trim();
+  if (!trimmed) return true;
+  const unitKey = normalizeGradesUnitKey(trimmed);
+  const cursoUnit = normalizeGradesUnitKey(cursoInstituicao);
+  const src = (sourceInstitution || '').trim().toLowerCase();
+
+  if (unitKey === 'florence') return cursoUnit === 'florence' || src === 'eefn';
+  if (unitKey === 'uniego') return cursoUnit === 'uniego' || src === 'uniego';
+  if (unitKey === 'raizes') return cursoUnit === 'raizes' || src === 'raizes';
+  if (unitKey === 'uni') return cursoUnit === 'uni' || src === 'uni';
+
+  const normCurso = (cursoInstituicao || '').toLowerCase();
+  const normFilter = trimmed.toLowerCase();
+  return src === normFilter || normCurso.includes(normFilter);
+}
+
 /**
  * Gera variantes equivalentes do período letivo (ex: '2026-2' <-> '2026/2')
  * para compatibilizar formatos entre Lyceum e relatórios do Moodle.
@@ -62,7 +115,13 @@ export function resolveSourceInstitution(
   if (!norm) return 'ead';
   if (norm.includes('faego') || norm.includes('uniego')) return 'uniego';
   if (norm.includes('raizes')) return 'raizes';
-  if (norm.includes('eefn') || norm.includes('aee')) return 'eefn';
+  if (
+    norm.includes('eefn') ||
+    norm.includes('aee') ||
+    norm.includes('florence')
+  ) {
+    return 'eefn';
+  }
   if (norm.includes('ead')) return 'ead';
   if (norm.includes('unievang') || norm === 'uni') return 'uni';
 

@@ -23,27 +23,42 @@ interface AttendanceListDialogProps {
   initialPeriod?: string
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+
 function generatePrintDocument(
   records: any[],
   localObj: any,
   dataProvaStr: string,
   periodoStr: string
 ): string {
-  const formattedPeriod = periodoStr ? periodoStr.replace("-", "/") : ""
-  const emitDate = new Date().toLocaleString("pt-BR")
-  const localNome = localObj?.nome || "Polo Presencial"
-  const localEndereco = localObj?.endereco || "Conforme cadastro da unidade"
+  const formattedPeriod = escapeHtml(periodoStr ? periodoStr.replace("-", "/") : "")
+  const emitDate = escapeHtml(new Date().toLocaleString("pt-BR"))
+  const localNome = escapeHtml(localObj?.nome || "Polo Presencial")
+  const localEndereco = escapeHtml(localObj?.endereco || "Conforme cadastro da unidade")
+  const safeDataProvaStr = escapeHtml(dataProvaStr)
 
   const rowsHtml = records
     .map((item, idx) => {
-      const num = String(idx + 1).padStart(2, "0")
-      const horario = item.horaInicio
-        ? `${item.horaInicio}${item.horaFim ? ` às ${item.horaFim}` : ""}`
-        : "—"
+      const num = escapeHtml(String(idx + 1).padStart(2, "0"))
+      const horario = escapeHtml(
+        item.horaInicio
+          ? `${item.horaInicio}${item.horaFim ? ` às ${item.horaFim}` : ""}`
+          : "—"
+      )
+      const matricula = escapeHtml(item.matricula)
+      const studentName = escapeHtml(item.studentName)
+      const studentEmail = item.studentEmail ? escapeHtml(item.studentEmail) : ""
       const disciplinasHtml =
         item.disciplinas && item.disciplinas.length > 0
           ? `<ul style="margin: 0; padding-left: 14px; list-style-type: disc;">${item.disciplinas
-              .map((d: string) => `<li style="margin-bottom: 2px;">${d}</li>`)
+              .map((d: string) => `<li style="margin-bottom: 2px;">${escapeHtml(d)}</li>`)
               .join("")}</ul>`
           : '<span style="color: #64748B; font-style: italic;">Prova semestral</span>'
 
@@ -51,10 +66,10 @@ function generatePrintDocument(
         <tr style="page-break-inside: avoid; ${idx % 2 === 1 ? "background-color: #F8FAFC;" : "background-color: #ffffff;"}">
           <td style="border: 1px solid #CBD5E1; padding: 7px 6px; text-align: center; font-family: monospace; font-size: 10px; color: #64748B;">${num}</td>
           <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; font-weight: bold; color: #002B49; white-space: nowrap;">${horario}</td>
-          <td style="border: 1px solid #CBD5E1; padding: 7px 8px; font-family: monospace; font-size: 11px; font-weight: bold; color: #1E293B;">${item.matricula}</td>
+          <td style="border: 1px solid #CBD5E1; padding: 7px 8px; font-family: monospace; font-size: 11px; font-weight: bold; color: #1E293B;">${matricula}</td>
           <td style="border: 1px solid #CBD5E1; padding: 7px 8px;">
-            <div style="font-weight: bold; color: #002B49; text-transform: uppercase; font-size: 11px;">${item.studentName}</div>
-            ${item.studentEmail ? `<div style="font-size: 9.5px; color: #64748B;">${item.studentEmail}</div>` : ""}
+            <div style="font-weight: bold; color: #002B49; text-transform: uppercase; font-size: 11px;">${studentName}</div>
+            ${studentEmail ? `<div style="font-size: 9.5px; color: #64748B;">${studentEmail}</div>` : ""}
           </td>
           <td style="border: 1px solid #CBD5E1; padding: 7px 8px; font-size: 9.5px; color: #334155;">
             ${disciplinasHtml}
@@ -247,7 +262,7 @@ function generatePrintDocument(
     </div>
     <div class="meta">
       <div>Período: <span class="meta-period">${formattedPeriod}</span></div>
-      <div>Data: <strong>${dataProvaStr}</strong></div>
+      <div>Data: <strong>${safeDataProvaStr}</strong></div>
       <div style="font-size: 9.5px; color: #64748B; margin-top: 2px;">Emitido em: ${emitDate}</div>
     </div>
   </div>

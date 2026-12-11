@@ -75,4 +75,33 @@ describe('CacheService', () => {
     expect(await service.get('item:0')).toEqual({ id: 0 });
     expect(await service.get('item:1')).toBeNull();
   });
+
+  it('should acquire and release distributed locks preventing double acquisition while active', async () => {
+    expect(await service.acquireLock('lock:cron:test', 60)).toBe(true);
+    expect(await service.acquireLock('lock:cron:test', 60)).toBe(false);
+
+    await service.releaseLock('lock:cron:test');
+    expect(await service.acquireLock('lock:cron:test', 60)).toBe(true);
+  });
+
+  it('should use SCAN instead of KEYS in delByPattern when Redis client is active', async () => {
+    const mockRedis = {
+      status: 'ready',
+      scan: jest
+        .fn()
+        .mockResolvedValueOnce(['42', ['rbac:user:1:modules']])
+        .mockResolvedValueOnce(['0', ['rbac:user:2:modules']]),
+      del: jest.fn().mockResolvedValue(1),
+      keys: jest.fn(),
+    };
+    (service as any).redisClient = mockRedis;
+    (service as any).isRedisAvailable = true;
+
+    await service.delByPattern('rbac:user:*');
+
+    expect(mockRedis.keys).not.toHaveBeenCalled();
+    expect(mockRedis.scan).toHaveBeenCalledTimes(2);
+    expect(mockRedis.del).toHaveBeenNthCalledWith(1, 'rbac:user:1:modules');
+    expect(mockRedis.del).toHaveBeenNthCalledWith(2, 'rbac:user:2:modules');
+  });
 });

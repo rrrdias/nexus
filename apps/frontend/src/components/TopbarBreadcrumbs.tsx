@@ -9,16 +9,20 @@ export function TopbarBreadcrumbs() {
   const getBreadcrumbs = () => {
     if (!pathname || pathname === "/" || pathname === "/login") {
       return (
-        <div className="flex items-center gap-2">
-          <span>Dashboard</span>
-          <ChevronRight className="w-3 h-3 text-gray-400 shrink-0" />
-          <span className="text-gray-900 font-bold">Início</span>
-        </div>
+        <ol className="flex items-center gap-2 list-none m-0 p-0">
+          <li className="text-[#5F6775] font-medium">Dashboard</li>
+          <li aria-hidden="true">
+            <ChevronRight className="w-3 h-3 text-[#5F6775] shrink-0" />
+          </li>
+          <li className="text-gray-900 font-bold" aria-current="page">
+            Início
+          </li>
+        </ol>
       )
     }
 
     const segments = pathname.split("/").filter(Boolean)
-    
+
     // Custom mapping for friendly Portuguese names
     const segmentMap: Record<string, string> = {
       relatorios: "AVA Reports",
@@ -31,33 +35,52 @@ export function TopbarBreadcrumbs() {
       admin: "Administração",
       users: "Usuários",
       groups: "Grupos",
+      logs: "Logs de Auditoria",
+      scheduling: "Agendamentos",
+      locals: "Polos",
+      slots: "Datas e Vagas",
+      backoffice: "Backoffice",
+      academic: "Acadêmico",
+      notas: "Integração de Notas",
+      florence: "Florence",
       tutoria: "Tutoria",
       kanban: "Atendimentos Kanban",
       teologia: "Teologia",
     }
 
     return (
-      <div className="flex items-center gap-2">
+      <ol className="flex items-center gap-2 list-none m-0 p-0 flex-wrap">
         {segments.map((seg, index) => {
           const friendlyName = segmentMap[seg] || seg.charAt(0).toUpperCase() + seg.slice(1)
           const isLast = index === segments.length - 1
 
           return (
-            <div key={seg} className="flex items-center gap-2">
-              {index > 0 && <ChevronRight className="w-3 h-3 text-gray-400 shrink-0" />}
-              <span className={isLast ? "text-gray-900 font-bold" : "text-gray-400 font-medium"}>
+            <li key={`${seg}-${index}`} className="flex items-center gap-2">
+              {index > 0 && (
+                <ChevronRight
+                  aria-hidden="true"
+                  className="w-3 h-3 text-[#5F6775] shrink-0"
+                />
+              )}
+              <span
+                className={isLast ? "text-gray-900 font-bold" : "text-[#5F6775] font-medium"}
+                {...(isLast ? { "aria-current": "page" as const } : {})}
+              >
                 {friendlyName}
               </span>
-            </div>
+            </li>
           )
         })}
-      </div>
+      </ol>
     )
   }
 
   return (
-    <h2 className="text-gray-500 font-medium text-sm flex items-center gap-2 select-none">
+    <nav
+      aria-label="Breadcrumb"
+      className="text-[#5F6775] font-medium text-sm flex items-center gap-2 select-none"
+    >
       {getBreadcrumbs()}
-    </h2>
+    </nav>
   )
 }

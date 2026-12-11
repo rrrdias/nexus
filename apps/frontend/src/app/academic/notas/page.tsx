@@ -1,14 +1,10 @@
-import { auth } from "@/auth"
 import { redirect } from "next/navigation"
-import { AcademicGradesClient } from "./AcademicGradesClient"
+import { auth } from "@/auth"
+import { requireAcademicAccess } from "../access"
 
-export default async function AcademicGradesPage() {
+export default async function AcademicGradesRedirectPage() {
   const session = await auth()
-  if (!session?.user) redirect("/login")
+  await requireAcademicAccess(session)
 
-  return (
-    <div className="space-y-6 min-w-0 max-w-full">
-      <AcademicGradesClient />
-    </div>
-  )
+  redirect("/academic/notas/uni")
 }

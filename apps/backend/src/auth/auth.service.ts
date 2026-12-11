@@ -4,18 +4,19 @@ import {
   Optional,
   UnauthorizedException,
   BadRequestException,
-  NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { DB_CONNECTION } from '../db/db.provider';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { users, userGroups, groups, passwordResetTokens } from '../db/schema';
-import { eq, or, and, gt, isNull, sql } from 'drizzle-orm';
+import { eq, or, and, gt, isNull, ilike, sql } from 'drizzle-orm';
 import { verifyPassword, hashPassword } from '../users/password.util';
 import { JwtService } from '@nestjs/jwt';
 import { AuditService } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
+import { JwtAuthGuard } from './jwt-auth.guard';
+import { RbacGuard } from './rbac.guard';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -86,7 +87,11 @@ export class AuthService implements OnModuleInit {
     }
 
     const user = userResult[0];
-    const isMatch = await verifyPassword(pass, user.password as string);
+    if (!user.password) {
+      throw new UnauthorizedException('Credenciais inválidas.');
+    }
+
+    const isMatch = await verifyPassword(pass, user.password);
     if (!isMatch) {
       await this.auditService?.record({
         userId: user.id,

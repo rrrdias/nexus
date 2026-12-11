@@ -16,4 +16,12 @@ export class ExportGradesDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @IsOptional()
+  @IsString()
+  instituicao?: string;
+
+  @IsOptional()
+  @IsString()
+  statusNota?: string;
 }

@@ -23,8 +23,8 @@ export interface MailConfig {
 export function getMailConfig(): MailConfig {
   const host = process.env.SMTP_HOST || 'smtp.office365.com';
   const port = parseInt(process.env.SMTP_PORT || '587', 10);
-  const user = process.env.SMTP_USER || 'sistemas.ted@aee.edu.br';
-  const pass = process.env.SMTP_PASS || 'b4<VB93wu2';
+  const user = process.env.SMTP_USER || '';
+  const pass = process.env.SMTP_PASS || '';
   const fromName = process.env.SMTP_FROM_NAME || 'Sistemas TED';
   const fromEmail = process.env.SMTP_FROM_EMAIL || 'sistemas.ted@aee.edu.br';
   const defaultFrom =

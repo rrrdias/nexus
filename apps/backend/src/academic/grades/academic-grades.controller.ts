@@ -84,11 +84,13 @@ export class AcademicGradesController {
   @RequireAdmin()
   @Post('sync-mirror')
   async syncMirror(@Body() dto: SyncGradesMirrorDto = {}) {
+    const cleanInstituicao = dto.instituicao?.trim() || undefined;
     if (dto.async && this.jobsService) {
       const { jobId, queue } =
         await this.jobsService.addAcademicGradesMirrorJob({
           periodo: dto.periodo,
           correlateAfter: dto.correlateAfter,
+          ...(cleanInstituicao ? { instituicao: cleanInstituicao } : {}),
         });
       return {
         status: 'queued',
@@ -100,11 +102,23 @@ export class AcademicGradesController {
       };
     }
 
-    const mirror = await this.mirrorService.syncMirror100Online(dto.periodo);
+    const mirror = cleanInstituicao
+      ? await this.mirrorService.syncMirror100Online(
+          dto.periodo,
+          undefined,
+          cleanInstituicao,
+        )
+      : await this.mirrorService.syncMirror100Online(dto.periodo);
     const correlation =
       dto.correlateAfter === false
         ? null
-        : await this.searchService.correlateAllOnlineTurmas(dto.periodo);
+        : cleanInstituicao
+          ? await this.searchService.correlateAllOnlineTurmas(
+              dto.periodo,
+              undefined,
+              cleanInstituicao,
+            )
+          : await this.searchService.correlateAllOnlineTurmas(dto.periodo);
 
     return {
       status: 'completed',
@@ -117,11 +131,13 @@ export class AcademicGradesController {
   @RequireAdmin()
   @Post('sync-ava-correlate')
   async syncAvaCorrelate(@Body() dto: SyncAvaCorrelateDto = {}) {
+    const cleanInstituicao = dto.instituicao?.trim() || undefined;
     if (dto.async && this.jobsService) {
       const { jobId, queue } =
         await this.jobsService.addAcademicGradesCorrelateJob({
           periodo: dto.periodo,
           turmaId: dto.turmaId,
+          ...(cleanInstituicao ? { instituicao: cleanInstituicao } : {}),
         });
       return {
         status: 'queued',
@@ -144,9 +160,13 @@ export class AcademicGradesController {
       };
     }
 
-    const result = await this.searchService.correlateAllOnlineTurmas(
-      dto.periodo,
-    );
+    const result = cleanInstituicao
+      ? await this.searchService.correlateAllOnlineTurmas(
+          dto.periodo,
+          undefined,
+          cleanInstituicao,
+        )
+      : await this.searchService.correlateAllOnlineTurmas(dto.periodo);
     return {
       status: 'completed',
       queued: false,

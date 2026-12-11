@@ -1,10 +1,19 @@
 const SESSION_TTL_MS = 30 * 60 * 1000 // 30 minutos
 
 export function getStudentSessionSecret(): string {
-  return (
+  const configured =
     process.env.STUDENT_SESSION_SECRET ||
-    "nexus_student_session_secret_key_2026"
-  )
+    process.env.AUTH_SECRET ||
+    process.env.JWT_SECRET
+  if (configured) {
+    return configured
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "CRITICAL SECURITY ERROR: STUDENT_SESSION_SECRET (or AUTH_SECRET/JWT_SECRET) must be set in production!"
+    )
+  }
+  return "nexus_student_session_dev_only_secret"
 }
 
 const encoder = new TextEncoder()

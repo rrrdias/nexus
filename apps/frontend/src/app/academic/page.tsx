@@ -1,10 +1,10 @@
 import { auth } from "@/auth"
-import { redirect } from "next/navigation"
 import { AcademicDashboard } from "./AcademicDashboard"
+import { requireAcademicAccess } from "./access"
 
 export default async function AcademicPage() {
   const session = await auth()
-  if (!session?.user) redirect("/login")
+  await requireAcademicAccess(session)
 
   return (
     <div className="space-y-6">

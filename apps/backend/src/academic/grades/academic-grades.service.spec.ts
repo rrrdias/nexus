@@ -12,6 +12,8 @@ import {
 import {
   getPeriodVariants,
   isStrictOnlineModelagem,
+  matchesGradesUnit,
+  normalizeGradesUnitKey,
   resolveEnrolmentStatus,
   resolveSourceInstitution,
 } from './utils/enrolment-resolver';
@@ -271,6 +273,8 @@ describe('AcademicGrades Submodule (Phase 2: Normalization, Status, Parsing & Se
       expect(resolveSourceInstitution('Ead_Unievangelica')).toBe('ead');
       expect(resolveSourceInstitution('FAEGO')).toBe('uniego');
       expect(resolveSourceInstitution('RAÍZES')).toBe('raizes');
+      expect(resolveSourceInstitution('FLORENCE')).toBe('eefn');
+      expect(resolveSourceInstitution('EEFN')).toBe('eefn');
     });
   });
 
@@ -296,6 +300,32 @@ describe('AcademicGrades Submodule (Phase 2: Normalization, Status, Parsing & Se
 
       const cutTail = 'APS1:8:10:10/08/2026|APS2:9:10';
       expect(detectListaNotasTruncated(cutTail)).toBe(true);
+
+      // Limite GROUP_CONCAT do MySQL em bytes UTF-8 (1001 chars com acentos = 1024 bytes + data cortada)
+      const accentedPrefix = '1ª VA - VERIFICAÇÃO:60.0:60.0:02/09/2026|';
+      const fillerItem =
+        'APS1 - Atividade Prática Supervisionada:3.3:3.3:02/09/2026|';
+      let utf8Truncated = accentedPrefix;
+      while (Buffer.byteLength(utf8Truncated + fillerItem, 'utf8') < 1024) {
+        utf8Truncated += fillerItem;
+      }
+      utf8Truncated +=
+        'APS6 - Atividade Prática Supervisionada:3.3:3.3:02/09/2026';
+      while (Buffer.byteLength(utf8Truncated, 'utf8') > 1024) {
+        utf8Truncated = utf8Truncated.slice(0, -1);
+      }
+      expect(utf8Truncated.length).toBeLessThan(1024);
+      expect(Buffer.byteLength(utf8Truncated, 'utf8')).toBeLessThanOrEqual(
+        1024,
+      );
+      expect(Buffer.byteLength(utf8Truncated, 'utf8')).toBeGreaterThanOrEqual(
+        1022,
+      );
+      expect(detectListaNotasTruncated(utf8Truncated)).toBe(true);
+
+      // Mesmo sem chegar em 1024 bytes, 4ª parte com data truncada (:02/09/2) deve ser detectada
+      const cutDateTail = 'APS1:3.3:3.3:02/09/2026|APS6:3.3:3.3:02/09/2';
+      expect(detectListaNotasTruncated(cutDateTail)).toBe(true);
     });
 
     it('should reconcile truncated lista_notas using listaFase1..3 and progressoListaFase1..3 with chronological numeric order', () => {
@@ -314,7 +344,7 @@ describe('AcademicGrades Submodule (Phase 2: Normalization, Status, Parsing & Se
         listaFase3:
           '3ª VA - VERIFICAÇÃO DE APRENDIZAGEM:54.0:60.0:14/06/2026|Revisando Conteúdo - Fase 3:12.0:20.0:14/06/2026',
         progressoListaFase1:
-          'APS1 - Atividade:Concluído:13/06/2026|APS2 - Atividade:Concluído:13/06/2026|APS6 - Atividade:Concluído:13/06/2026|Revisando Conteúdo - Fase 1:Concluído:13/06/2026|1ª VA - VERIFICAÇÃO DE APRENDIZAGEM:Concluído:13/06/2026',
+          'APS1 - Atividade:Concluído:13/06/2026|APS2 - Atividade:Concluído:13/06/2026|APS6 - Atividade:Pendente:-|Revisando Conteúdo - Fase 1:Concluído:13/06/2026|1ª VA - VERIFICAÇÃO DE APRENDIZAGEM:Concluído:13/06/2026',
         progressoListaFase2:
           'APS10 - Atividade:Concluído:14/06/2026|Revisando Conteúdo - Fase 2:Concluído:14/06/2026|2ª VA - VERIFICAÇÃO DE APRENDIZAGEM:Concluído:14/06/2026',
         progressoListaFase3:
@@ -345,6 +375,112 @@ describe('AcademicGrades Submodule (Phase 2: Normalization, Status, Parsing & Se
       ]);
       expect(result.f3Activities[0].nota).toBe('12.0');
     });
+
+    it('should flag isTruncatedUncompensated when lista_notas is truncated and completed evaluative items (e.g. APS7-9) still lack individual grades', () => {
+      const baseLista =
+        '1ª VA - VERIFICAÇÃO DE APRENDIZAGEM:54.0:60.0:20/08/2026|' +
+        '2ª VA - VERIFICAÇÃO DE APRENDIZAGEM:54.0:60.0:05/10/2026|' +
+        '3ª VA - VERIFICAÇÃO DE APRENDIZAGEM:54.0:60.0:10/11/2026|' +
+        'APS1 - Atividade Prática Supervisionada:3.3:3.3:20/08/2026|' +
+        'APS10 - Atividade Prática Supervisionada:2.5:3.3:30/09/2026|' +
+        'APS11 - Atividade Prática Supervisionada:3.3:3.3:30/09/2026|' +
+        'APS12 - Atividade Prática Supervisionada:3.3:3.3:05/10/2026|' +
+        'APS2 - Atividade Prática Supervisionada:3.3:3.3:20/08/2026|' +
+        'APS3 - Atividade Prática Supervisionada:3.3:3.3:20/08/2026|' +
+        'APS4 - Atividade Prática Supervisionada:3.3:3.3:20/08/2026|' +
+        'APS5 - Atividade Prática Supervisionada:3.3:3.3:20/08/2026|';
+      const truncatedTail =
+        'APS6 - Atividade Prática Supervisionada:3.3:3.3:20/08/2026'.repeat(10);
+      const truncatedLista = (baseLista + truncatedTail).slice(0, 1024);
+      expect(truncatedLista.length).toBe(1024);
+
+      const result = reconcileStudentPhaseActivities({
+        listaNotas: truncatedLista,
+        listaFase2:
+          '2ª VA - VERIFICAÇÃO DE APRENDIZAGEM:54.0:60.0:05/10/2026|APS2 - Atividade Prática Supervisionada:3.3:3.3:30/09/2026|Revisando Conteúdo - Fase 2:18.0:20.0:05/10/2026',
+        progressoListaFase1:
+          'APS2 - Atividade Prática Supervisionada:Concluído:30/09/2026',
+        progressoListaFase2: [
+          'APS7 - Atividade Prática Supervisionada:Concluído:30/09/2026',
+          'APS8 - Atividade Prática Supervisionada:Concluído:30/09/2026',
+          'APS9 - Atividade Prática Supervisionada:Concluído:30/09/2026',
+          'APS10 - Atividade Prática Supervisionada:Concluído:30/09/2026',
+          'APS11 - Atividade Prática Supervisionada:Concluído:30/09/2026',
+          'APS12 - Atividade Prática Supervisionada:Concluído:30/09/2026',
+          'Revisando Conteúdo - Fase 2:Concluído:30/09/2026',
+          '2ª VA - VERIFICAÇÃO DE APRENDIZAGEM:Concluído:30/09/2026',
+        ].join('|'),
+      });
+
+      expect(result.isTruncatedUncompensated).toBe(true);
+      expect(result.f2Activities.map((a) => a.nome)).toEqual([
+        'APS7 - Atividade Prática Supervisionada',
+        'APS8 - Atividade Prática Supervisionada',
+        'APS9 - Atividade Prática Supervisionada',
+        'APS10 - Atividade Prática Supervisionada',
+        'APS11 - Atividade Prática Supervisionada',
+        'APS12 - Atividade Prática Supervisionada',
+        'Revisando Conteúdo - Fase 2',
+        '2ª VA - VERIFICAÇÃO DE APRENDIZAGEM',
+      ]);
+      expect(result.f2Activities[0]).toMatchObject({
+        status: 'Concluído',
+        nota: null,
+      });
+      expect(result.f2Activities[1]).toMatchObject({
+        status: 'Concluído',
+        nota: null,
+      });
+      expect(result.f2Activities[2]).toMatchObject({
+        status: 'Concluído',
+        nota: null,
+      });
+      expect(result.f2Activities[3].nota).toBe('2.5');
+      expect(result.f2Activities[4].nota).toBe('3.3');
+      expect(result.f2Activities[5].nota).toBe('3.3');
+      expect(result.f2Activities[6].nota).toBe('18.0');
+      expect(result.f2Activities[7].nota).toBe('54.0');
+      expect(result.f2Activities.some((a) => a.nome.startsWith('APS2'))).toBe(
+        false,
+      );
+    });
+
+    it('should preserve 3-part border APS grade (e.g. APS8:3.3:3.3) when UTF-8 buffer cuts only the trailing date', () => {
+      const listaN2520050 = [
+        '1ª VA - VERIFICAÇÃO DE APRENDIZAGEM:60.0:60.0:16/11/2026',
+        'APS1 - Atividade Prática Supervisionada:3.3:3.3:16/11/2026',
+        'APS2 - Atividade Prática Supervisionada:2.5:3.3:16/11/2026',
+        'APS3 - Atividade Prática Supervisionada:3.3:3.3:16/11/2026',
+        'APS4 - Atividade Prática Supervisionada:3.3:3.3:16/11/2026',
+        'APS5 - Atividade Prática Supervisionada:3.3:3.3:16/11/2026',
+        'APS6 - Atividade Prática Supervisionada:3.3:3.3:16/11/2026',
+        'APS7 - Atividade Prática Supervisionada:3.3:3.3:04/12/2026',
+        'APS8 - Atividade Prática Supervisionada:3.3:3.3',
+      ].join('|');
+
+      const result = reconcileStudentPhaseActivities({
+        listaNotas: listaN2520050,
+        listaFase1:
+          '1ª VA - VERIFICAÇÃO DE APRENDIZAGEM:60.0:60.0:16/11/2026|APS1 - Atividade Prática Supervisionada:3.3:3.3:16/11/2026|Revisando Conteúdo - Fase 1:20.0:20.0:16/11/2026',
+        listaFase2:
+          '2ª VA - VERIFICAÇÃO DE APRENDIZAGEM:-:60.0:-|APS2 - Atividade Prática Supervisionada:2.5:3.3:16/11/2026|Revisando Conteúdo - Fase 2:-:20.0:-',
+        progressoListaFase1:
+          'APS1 - Atividade Prática Supervisionada:Concluído:16/11/2026|APS2 - Atividade Prática Supervisionada:Concluído:16/11/2026|APS3 - Atividade Prática Supervisionada:Concluído:16/11/2026|APS4 - Atividade Prática Supervisionada:Concluído:16/11/2026|APS5 - Atividade Prática Supervisionada:Concluído:16/11/2026|APS6 - Atividade Prática Supervisionada:Concluído:16/11/2026|Revisando Conteúdo - Fase 1:Concluído:16/11/2026|1ª VA - VERIFICAÇÃO DE APRENDIZAGEM:Concluído:16/11/2026',
+        progressoListaFase2:
+          'APS7 - Atividade Prática Supervisionada:Concluído:04/12/2026|APS8 - Atividade Prática Supervisionada:Concluído:04/12/2026|APS9 - Atividade Prática Supervisionada:Pendente:-|2ª VA - VERIFICAÇÃO DE APRENDIZAGEM:Pendente:-',
+      });
+
+      const aps8 = result.f2Activities.find((a) => a.nome.startsWith('APS8'));
+      expect(aps8).toEqual({
+        nome: 'APS8 - Atividade Prática Supervisionada',
+        status: 'Avaliado',
+        nota: '3.3',
+        notaMax: '3.3',
+        data: '04/12/2026',
+        fase: 2,
+      });
+      expect(result.isTruncatedUncompensated).toBe(false);
+    });
   });
 
   describe('4. AcademicGradesMirrorService & AcademicGradesSearchService', () => {
@@ -374,6 +510,7 @@ describe('AcademicGrades Submodule (Phase 2: Normalization, Status, Parsing & Se
           updatedCalls.push(vals);
           return builder;
         }),
+        delete: jest.fn(() => builder),
         transaction: jest.fn(async (cb: any) => cb(builder)),
         then: (resolve: any, reject: any) => {
           const res = selectResults[selectIdx] ?? [];
@@ -495,6 +632,8 @@ describe('AcademicGrades Submodule (Phase 2: Normalization, Status, Parsing & Se
         statusMatricula: 'suspenso',
         bloqueioLancamento: true,
       });
+      // Remove matrículas órfãs que desapareceram do Lyceum para a turma espelhada
+      expect(db.delete).toHaveBeenCalledTimes(1);
       expect(insertedCalls[1][2]).toMatchObject({
         matricula: '2026003',
         statusMatricula: 'cancelado',
@@ -861,6 +1000,89 @@ describe('AcademicGrades Submodule (Phase 2: Normalization, Status, Parsing & Se
       });
       expect(exportRes).toHaveLength(1);
       expect(exportRes[0].matricula).toBe('2026001');
+    });
+
+    it('should normalize and match grades units (uni, uniego, raizes, florence) accurately', () => {
+      expect(normalizeGradesUnitKey('UniEVANGÉLICA')).toBe('uni');
+      expect(normalizeGradesUnitKey('FAEGO')).toBe('uniego');
+      expect(normalizeGradesUnitKey('uniego')).toBe('uniego');
+      expect(normalizeGradesUnitKey('RAÍZES')).toBe('raizes');
+      expect(normalizeGradesUnitKey('FLORENCE')).toBe('florence');
+      expect(normalizeGradesUnitKey('eefn')).toBe('florence');
+
+      // FLORENCE mapeia para 'eefn' no AVA, mantendo compatibilidade com registros legados em 'ead'
+      expect(matchesGradesUnit('FLORENCE', 'eefn', 'florence')).toBe(true);
+      expect(matchesGradesUnit('FLORENCE', 'ead', 'florence')).toBe(true);
+      expect(matchesGradesUnit(null, 'eefn', 'florence')).toBe(true);
+      expect(matchesGradesUnit('UniEVANGÉLICA', 'uni', 'florence')).toBe(false);
+      expect(matchesGradesUnit('FLORENCE', 'eefn', 'uni')).toBe(false);
+      expect(matchesGradesUnit('FLORENCE', 'ead', 'uni')).toBe(false);
+      expect(matchesGradesUnit('FAEGO', 'uniego', 'uniego')).toBe(true);
+      expect(matchesGradesUnit('RAÍZES', 'raizes', 'raizes')).toBe(true);
+      expect(matchesGradesUnit('UniEVANGÉLICA', 'uni', 'uni')).toBe(true);
+    });
+
+    it('should re-resolve FLORENCE legacy sourceInstitution ead to eefn when correlating turma grades', async () => {
+      const mirroredMatriculas = [
+        {
+          matriculaId: 'mat-fl-1',
+          turmaId: 'T0046T001-03A20262',
+          matricula: 'N2520007',
+          turmaCodigo: 'T001-03A',
+          periodo: '2026-2',
+          cursoInstituicao: 'FLORENCE',
+          sourceInstitution: 'ead', // Registro legado salvo incorretamente antes da correção
+        },
+      ];
+
+      const avaGradesRows = [
+        {
+          id: 'g-fl-1',
+          sourceInstitution: 'eefn',
+          courseId: '3847',
+          courseShortname: 'T0046T001-03A20262',
+          courseFullname: 'GESTÃO PROFISSIONAL - ONLINE-T0046T001-03A20262',
+          userId: '101',
+          userIdentification: 'N2520007',
+          fase1: '100',
+          fase2: '100',
+          fase3: '97',
+          media: '99',
+          listaNotas:
+            '1ª VA - VERIFICAÇÃO DE APRENDIZAGEM:60.0:60.0:03/09/2026|2ª VA - VERIFICAÇÃO DE APRENDIZAGEM:60.0:60.0:03/09/2026',
+          updatedAt: new Date('2026-12-09T12:00:00Z'),
+        },
+      ];
+
+      const { db, insertedCalls, updatedCalls } = createSequentialDbMock([
+        mirroredMatriculas,
+        avaGradesRows,
+      ]);
+
+      const searchService = new AcademicGradesSearchService(db);
+      const res =
+        await searchService.correlateGradesForTurma('T0046T001-03A20262');
+
+      expect(res).toEqual({
+        turmaId: 'T0046T001-03A20262',
+        updatedCount: 1,
+      });
+      expect(insertedCalls[0][0]).toMatchObject({
+        turmaId: 'T0046T001-03A20262',
+        matricula: 'N2520007',
+        sourceInstitution: 'eefn',
+        moodleCourseId: '3847',
+        va1Nota: '100',
+        va2Nota: '100',
+        va3Nota: '97',
+        mediaFinalNota: '99',
+        statusConsolidacao: 'sincronizado',
+      });
+      expect(updatedCalls[0]).toMatchObject({
+        sourceInstitution: 'eefn',
+        moodleCourseId: '3847',
+        moodleCourseFullname: 'GESTÃO PROFISSIONAL - ONLINE-T0046T001-03A20262',
+      });
     });
   });
 });

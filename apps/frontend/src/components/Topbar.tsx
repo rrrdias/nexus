@@ -1,6 +1,7 @@
 import { auth } from "@/auth"
 import { TopbarBreadcrumbs } from "./TopbarBreadcrumbs"
 import { TopbarUserMenu } from "./TopbarUserMenu"
+import { MobileMenuButton } from "./MobileMenuButton"
 
 export async function Topbar() {
   let session: any = null
@@ -35,8 +36,9 @@ export async function Topbar() {
     : null
 
   return (
-    <header className="h-16 shrink-0 bg-white border-b border-slate-200/80 flex items-center justify-between px-6 shadow-2xs select-none z-20">
-      <div className="flex items-center gap-4">
+    <header className="h-16 shrink-0 bg-white border-b border-slate-200/80 flex items-center justify-between px-4 md:px-6 shadow-2xs select-none z-20">
+      <div className="flex items-center gap-3 md:gap-4 min-w-0">
+        <MobileMenuButton />
         <TopbarBreadcrumbs />
       </div>
 

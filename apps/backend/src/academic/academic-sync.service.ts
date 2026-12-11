@@ -1,8 +1,9 @@
-import { Injectable, Inject, Logger } from '@nestjs/common';
+import { Injectable, Inject, Optional, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DB_CONNECTION } from '../db/db.provider';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { AcademicService } from './academic.service';
+import { CacheService } from '../cache/cache.service';
 import { sql as drizzleSql, inArray } from 'drizzle-orm';
 import {
   academicTurma,
@@ -20,12 +21,30 @@ export class AcademicSyncService {
   constructor(
     @Inject(DB_CONNECTION) private readonly db: PostgresJsDatabase<any>,
     private readonly academicService: AcademicService,
+    @Optional() private readonly cacheService?: CacheService,
   ) {}
 
   @Cron('0 3 * * *') // Executa todos os dias às 03:00 AM
   async handleDailySync() {
+    if (this.cacheService) {
+      const acquired = await this.cacheService.acquireLock(
+        'lock:cron:academic-sync',
+        3600,
+      );
+      if (!acquired) {
+        this.logger.warn(
+          'Distributed lock active on another replica. Skipping scheduled Lyceum sync.',
+        );
+        return;
+      }
+    }
+
     this.logger.log('Starting scheduled daily Lyceum synchronization...');
-    await this.syncActivePeriods();
+    try {
+      await this.syncActivePeriods();
+    } finally {
+      await this.cacheService?.releaseLock('lock:cron:academic-sync');
+    }
   }
 
   // Permite chamada manual via controller ou job worker

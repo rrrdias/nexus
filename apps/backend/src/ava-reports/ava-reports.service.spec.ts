@@ -239,6 +239,64 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
         'Entrega 1 — Carta de Apresentação:Pendente:-|Entrega 2 — Plano:Pendente:-',
       ),
     ).toBe(0);
+
+    // Não deve confundir palavras terminadas em "ut" (ex: "Layout 01") com UT 01
+    expect(
+      countUnidadesTematicas(
+        'Layout 01:Concluído:-|Unidade Temática 01:Concluído:-',
+      ),
+    ).toBe(1);
+  });
+
+  it('should override incomplete student row UT count with canonical course UT map in getConsolidatedData', async () => {
+    const mockConsolidatedRows = [
+      {
+        id: 'row-incomplete',
+        aluno: 'Aluno Parcial',
+        curso: 'CURSO COMPLETO - D999-EAD',
+        subcategoria: 'REGULARES',
+        progressoListaFase1: null,
+        progressoListaFase2: null,
+        progressoListaFase3: null,
+        notasListaFase1: null,
+        notasListaFase2: null,
+        notasListaFase3: null,
+        lastaccess: '25/08/2026',
+      },
+    ];
+
+    db.where
+      .mockReturnValueOnce(db)
+      .mockResolvedValueOnce([{ totalRecords: 1 }]);
+    db.offset.mockResolvedValueOnce(mockConsolidatedRows);
+    db.orderBy
+      .mockReturnValueOnce(db)
+      .mockResolvedValueOnce([{ value: '2026-2' }])
+      .mockResolvedValueOnce([{ value: 'CURSO COMPLETO - D999-EAD' }])
+      .mockResolvedValueOnce([{ value: 'Polo Teste' }]);
+    db.groupBy.mockResolvedValueOnce([
+      {
+        curso: 'CURSO COMPLETO - D999-EAD',
+        progressoListaFase1:
+          'Unidade Temática 01:Concluído:-|Unidade Temática 02:Concluído:-|Unidade Temática 03:Concluído:-|Unidade Temática 04:Concluído:-',
+        progressoListaFase2:
+          'Unidade Temática 05:Pendente:-|Unidade Temática 06:Pendente:-|Unidade Temática 07:Pendente:-|Unidade Temática 08:Pendente:-',
+        progressoListaFase3: null,
+        notasListaFase1: null,
+        notasListaFase2: null,
+        notasListaFase3: null,
+      },
+    ]);
+
+    const result = await service.getConsolidatedData(superAdminUser, 1, 15, {
+      sourceInstitution: 'ead',
+    });
+
+    expect(result.data[0]).toMatchObject({
+      curso: 'CURSO COMPLETO - D999-EAD',
+      tipoTurma: 'Regular',
+      unidadesTematicas: 8,
+    });
   });
 
   it('should include tipoTurma and unidadesTematicas in getConsolidatedExportData only for EaD', async () => {
@@ -258,7 +316,7 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
       lastaccess: '25/08/2026',
     };
 
-    db.orderBy
+    db.limit
       .mockResolvedValueOnce([mockRow])
       .mockResolvedValueOnce([{ ...mockRow, sourceInstitution: 'uni' }]);
 
@@ -307,7 +365,7 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
     ];
 
     db.groupBy.mockResolvedValueOnce(courseRows);
-    db.orderBy.mockResolvedValueOnce([
+    db.limit.mockResolvedValueOnce([
       {
         id: 'row-8ut',
         sourceInstitution: 'ead',
@@ -334,5 +392,48 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
       tipoTurma: 'Regular',
       unidadesTematicas: 8,
     });
+  });
+
+  it('should build identical consolidated statsCacheKey regardless of page, size or key order', async () => {
+    const cacheWrapSpy = (service as any).cacheService.wrap as jest.Mock;
+    cacheWrapSpy.mockClear();
+
+    const setupConsolidatedMocks = () => {
+      db.where
+        .mockReturnValueOnce(db)
+        .mockResolvedValueOnce([{ totalRecords: 10 }]);
+      db.offset.mockResolvedValueOnce([]);
+      db.orderBy
+        .mockReturnValueOnce(db)
+        .mockResolvedValueOnce([{ value: '2026-2' }])
+        .mockResolvedValueOnce([{ value: 'Direito' }])
+        .mockResolvedValueOnce([{ value: 'Polo Anápolis' }]);
+      db.groupBy.mockResolvedValueOnce([]);
+    };
+
+    setupConsolidatedMocks();
+    await service.getConsolidatedData(superAdminUser, 1, 15, {
+      sourceInstitution: 'ead',
+      curso: 'Direito',
+      page: 1,
+      size: 15,
+    });
+
+    setupConsolidatedMocks();
+    await service.getConsolidatedData(superAdminUser, 2, 50, {
+      curso: 'Direito',
+      sourceInstitution: 'ead',
+      page: 2,
+      size: 50,
+    });
+
+    const statsKeys = cacheWrapSpy.mock.calls
+      .map((c) => c[0] as string)
+      .filter((k) => k.startsWith('ava:consolidated:stats:'));
+
+    expect(statsKeys).toHaveLength(2);
+    expect(statsKeys[0]).toBe(statsKeys[1]);
+    expect(statsKeys[0]).not.toContain('"page"');
+    expect(statsKeys[0]).not.toContain('"size"');
   });
 });

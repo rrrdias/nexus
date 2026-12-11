@@ -17,6 +17,8 @@ import { CreateLocalDto } from './dto/create-local.dto';
 import { UpdateLocalDto } from './dto/update-local.dto';
 import { CreateOptionDto } from './dto/create-option.dto';
 import { UpdateOptionDto } from './dto/update-option.dto';
+import { ImportBookingsDto } from './dto/import-bookings.dto';
+import { escapeCsvCell } from '../common/utils/csv.util';
 import { RequireModule } from '../auth/rbac.decorators';
 
 @RequireModule('scheduling', 'backoffice')
@@ -170,25 +172,34 @@ export class SchedulingController {
 
     // Content Rows
     for (const row of records) {
-      const disciplines = row.descricao.replace(/"/g, '""');
-      const studentName = row.studentName.replace(/"/g, '""');
-      const studentEmail = row.studentEmail.replace(/"/g, '""');
-      const localNome = row.localNome.replace(/"/g, '""');
       const bookingDate = new Date(row.data).toLocaleDateString('pt-BR', {
         timeZone: 'UTC',
       });
       const createdAt = new Date(row.createdAt).toLocaleString('pt-BR');
 
-      res.write(
-        `"${row.matricula}","${studentName}","${studentEmail}","${localNome}","${bookingDate}","${row.hora.slice(0, 5)}","${row.periodo}","${row.status}","${disciplines}","${createdAt}"\n`,
-      );
+      const line = [
+        row.matricula,
+        row.studentName,
+        row.studentEmail,
+        row.localNome,
+        bookingDate,
+        row.hora.slice(0, 5),
+        row.periodo,
+        row.status,
+        row.descricao,
+        createdAt,
+      ]
+        .map(escapeCsvCell)
+        .join(',');
+
+      res.write(`${line}\n`);
     }
 
     res.end();
   }
 
   @Post('import')
-  async importBookings(@Body() body: { bookings: any[] }) {
+  async importBookings(@Body() body: ImportBookingsDto) {
     if (!body.bookings || !Array.isArray(body.bookings)) {
       throw new BadRequestException(
         'Formato inválido. Esperado array de bookings.',

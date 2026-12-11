@@ -481,26 +481,28 @@ export function SchedulingDashboard({
           <Table className="w-full text-sm">
             <TableHeader>
               <TableRow className="bg-[#F4F5F7] border-b border-gray-200">
-                <TableHead className="px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider text-left">Estudante</TableHead>
-                <TableHead className="px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider text-left hidden md:table-cell">Polo / Campus</TableHead>
-                <TableHead className="px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider text-left">Data Prova</TableHead>
-                <TableHead className="px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider text-left">Horário</TableHead>
-                <TableHead className="px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider text-left hidden lg:table-cell">Disciplinas Agendadas</TableHead>
-                <TableHead className="px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider text-center">Presença</TableHead>
-                <TableHead className="px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider text-center">Falta</TableHead>
-                <TableHead className="px-5 py-3 text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider text-right">Ações</TableHead>
+                <TableHead className="px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider text-left">Estudante</TableHead>
+                <TableHead className="px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider text-left hidden md:table-cell">Polo / Campus</TableHead>
+                <TableHead className="px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider text-left">Data Prova</TableHead>
+                <TableHead className="px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider text-left">Horário</TableHead>
+                <TableHead className="px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider text-left hidden lg:table-cell">Disciplinas Agendadas</TableHead>
+                <TableHead className="px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider text-center">Presença</TableHead>
+                <TableHead className="px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider text-center">Falta</TableHead>
+                <TableHead className="px-5 py-3 text-[11px] font-bold text-[#5F6775] uppercase tracking-wider text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody className="divide-y divide-gray-100">
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-[#9AA0AC] italic flex items-center justify-center gap-2">
-                    <RefreshCw className="w-4 h-4 animate-spin" /> Carregando agendamentos...
+                  <TableCell colSpan={8} className="text-center py-12 text-[#5F6775] italic">
+                    <div className="inline-flex items-center justify-center gap-2">
+                      <RefreshCw className="w-4 h-4 animate-spin" /> Carregando agendamentos...
+                    </div>
                   </TableCell>
                 </TableRow>
               ) : bookingsData.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-[#9AA0AC] italic">Nenhum agendamento ativo ou filtrado encontrado.</TableCell>
+                  <TableCell colSpan={8} className="text-center py-12 text-[#5F6775] italic">Nenhum agendamento ativo ou filtrado encontrado.</TableCell>
                 </TableRow>
               ) : (
                 bookingsData.map((row: any) => {

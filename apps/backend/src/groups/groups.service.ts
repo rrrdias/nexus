@@ -3,6 +3,7 @@ import {
   Inject,
   Optional,
   UnauthorizedException,
+  BadRequestException,
 } from '@nestjs/common';
 import { DB_CONNECTION } from '../db/db.provider';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
@@ -10,6 +11,7 @@ import { groups, groupSystemAccess, systemModules } from '../db/schema';
 import { eq, inArray } from 'drizzle-orm';
 import { CacheService } from '../cache/cache.service';
 import { RbacGuard } from '../auth/rbac.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SystemService } from '../system/system.service';
 
 type SessionUser = {
@@ -114,6 +116,7 @@ export class GroupsService {
     if (this.cacheService) {
       await this.cacheService.delByPattern('rbac:user:*');
     }
+    JwtAuthGuard.clearCache();
     RbacGuard.clearCache();
     SystemService.clearSidebarCache();
 
@@ -129,6 +132,17 @@ export class GroupsService {
   ) {
     this.assertSuperAdmin(user);
     if (!name?.trim()) throw new Error('Nome do grupo é obrigatório.');
+
+    const [existing] = await this.db
+      .select({ id: groups.id, name: groups.name })
+      .from(groups)
+      .where(eq(groups.id, groupId))
+      .limit(1);
+    if (existing?.name === 'Super Admin' && name.trim() !== 'Super Admin') {
+      throw new BadRequestException(
+        'Não é permitido renomear o grupo Super Admin.',
+      );
+    }
 
     await this.db.transaction(async (tx) => {
       await tx
@@ -149,6 +163,7 @@ export class GroupsService {
     if (this.cacheService) {
       await this.cacheService.delByPattern('rbac:user:*');
     }
+    JwtAuthGuard.clearCache();
     RbacGuard.clearCache();
     SystemService.clearSidebarCache();
 
@@ -157,11 +172,24 @@ export class GroupsService {
 
   async deleteGroup(user: SessionUser, groupId: string) {
     this.assertSuperAdmin(user);
+
+    const [existing] = await this.db
+      .select({ id: groups.id, name: groups.name })
+      .from(groups)
+      .where(eq(groups.id, groupId))
+      .limit(1);
+    if (existing?.name === 'Super Admin') {
+      throw new BadRequestException(
+        'Não é permitido excluir o grupo Super Admin.',
+      );
+    }
+
     await this.db.delete(groups).where(eq(groups.id, groupId));
 
     if (this.cacheService) {
       await this.cacheService.delByPattern('rbac:user:*');
     }
+    JwtAuthGuard.clearCache();
     RbacGuard.clearCache();
     SystemService.clearSidebarCache();
 

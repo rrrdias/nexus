@@ -1,24 +1,26 @@
 import { auth } from "@/auth"
+import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { fetchFromApi } from "@/app/actions/api"
 import { getAvaDashboardStats } from "@/app/actions/ava-reports"
 import { DashboardAva } from "@/components/ava-reports/DashboardAva"
 import { getSidebarModules } from "@/app/actions/system"
-import { 
-  Server, 
-  Database, 
-  RefreshCw, 
-  Shield, 
-  Clock, 
-  Terminal, 
-  Lock, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Users, 
+import {
+  Server,
+  Database,
+  RefreshCw,
+  Shield,
+  Clock,
+  Terminal,
+  Lock,
+  CheckCircle2,
+  AlertTriangle,
+  Users,
   ArrowUpRight,
   BookOpen,
-  Calendar
+  Calendar,
+  GraduationCap,
 } from "lucide-react"
 
 function formatLogTime(dateStr: string) {
@@ -49,7 +51,7 @@ function DashboardSemVinculo({ session, greeting }: { session: any, greeting: st
           {greeting}, {session?.user?.name?.split(' ')[0] || 'Usuário'}!
         </h1>
         <p className="text-[#5F6775] text-sm">
-          Seja bem-vindo ao portal unificado do **NexusHub**
+          Seja bem-vindo ao portal unificado do <strong>NexusHub</strong>
         </p>
       </div>
 
@@ -68,8 +70,8 @@ function DashboardSemVinculo({ session, greeting }: { session: any, greeting: st
           </div>
 
           <div className="bg-slate-50 border border-slate-100 rounded-xl p-4 max-w-md mx-auto">
-            <p className="text-[11px] font-bold text-gray-500 leading-normal">
-              Se você acredita que isso é um erro ou precisa de acesso, entre em contato com o **Super Administrador** para vincular sua conta a um grupo ou módulo específico.
+            <p className="text-xs font-bold text-[#5F6775] leading-normal">
+              Se você acredita que isso é um erro ou precisa de acesso, entre em contato com o <strong>Super Administrador</strong> para vincular sua conta a um grupo ou módulo específico.
             </p>
           </div>
         </CardContent>
@@ -77,7 +79,7 @@ function DashboardSemVinculo({ session, greeting }: { session: any, greeting: st
 
       {/* Showcase of Nexus Systems */}
       <div className="space-y-4 select-none">
-        <h3 className="text-xs font-bold text-[#9AA0AC] uppercase tracking-wider text-center">Conheça o Ecossistema Nexus</h3>
+        <h3 className="text-xs font-bold text-[#5F6775] uppercase tracking-wider text-center">Conheça o Ecossistema Nexus</h3>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           
@@ -120,6 +122,93 @@ function DashboardSemVinculo({ session, greeting }: { session: any, greeting: st
         </div>
       </div>
 
+    </div>
+  )
+}
+
+function resolveModuleDestination(mod: any): {
+  href: string
+  description: string
+  kind: "academic" | "scheduling" | "default"
+} {
+  const slug = String(mod?.slug || mod?.code || "").toLowerCase()
+  if (slug === "academic") {
+    return {
+      href: "/academic/notas",
+      description: "Consulte turmas 100% online, situação discente e notas consolidadas do Lyceum e AVA.",
+      kind: "academic",
+    }
+  }
+  if (slug === "backoffice" || slug === "scheduling") {
+    return {
+      href: "/admin/scheduling",
+      description: "Gerencie agendamentos presenciais, polos, vagas e confirmação de presença.",
+      kind: "scheduling",
+    }
+  }
+  return {
+    href: "/",
+    description: mod?.description || "Módulo corporativo integrado ao portal NexusHub.",
+    kind: "default",
+  }
+}
+
+function DashboardModulosPermitidos({
+  session,
+  greeting,
+  modules,
+}: {
+  session: any
+  greeting: string
+  modules: any[]
+}) {
+  return (
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-4xl mx-auto py-8">
+      <div className="space-y-2 select-none">
+        <h1 className="text-3xl font-extrabold text-navy tracking-tight">
+          {greeting}, {session?.user?.name?.split(" ")[0] || "Usuário"}!
+        </h1>
+        <p className="text-[#5F6775] text-sm">
+          Selecione um dos módulos disponíveis para sua conta no <strong>NexusHub</strong>.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {modules.map((mod: any) => {
+          const dest = resolveModuleDestination(mod)
+          return (
+            <Link key={mod.id || mod.slug || mod.name} href={dest.href} className="group block">
+              <Card className="h-full border border-slate-200 hover:border-green-brand/60 shadow-sm hover:shadow-md transition-all">
+                <CardContent className="p-6 space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-lg bg-navy/5 flex items-center justify-center text-navy group-hover:bg-green-brand/15 group-hover:text-green-dark transition-colors">
+                        {dest.kind === "academic" ? (
+                          <GraduationCap className="w-5 h-5" />
+                        ) : dest.kind === "scheduling" ? (
+                          <Calendar className="w-5 h-5" />
+                        ) : (
+                          <BookOpen className="w-5 h-5" />
+                        )}
+                      </div>
+                      <div>
+                        <h2 className="text-sm font-extrabold text-navy group-hover:text-green-dark transition-colors">
+                          {mod.name}
+                        </h2>
+                        <span className="text-[10px] text-[#5F6775] font-semibold uppercase tracking-wider">
+                          Acesso Liberado
+                        </span>
+                      </div>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-[#5F6775] group-hover:text-green-dark transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
+                  </div>
+                  <p className="text-xs text-[#5F6775] leading-relaxed">{dest.description}</p>
+                </CardContent>
+              </Card>
+            </Link>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -212,11 +301,12 @@ export default async function DashboardPage() {
       redirect("/tutoria/teologia")
     }
 
-    // D. Possui acesso a outros módulos (ex: backoffice) mas não ao AVA -> Mostrar página básica
+    // D. Possui acesso a outros módulos (ex: academic, backoffice) mas não ao AVA/Tutoria -> Exibir atalhos diretos
     return (
-      <DashboardSemVinculo 
+      <DashboardModulosPermitidos
         session={session}
         greeting={greeting}
+        modules={allowedModules}
       />
     )
   }
@@ -308,7 +398,7 @@ export default async function DashboardPage() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-navy tracking-tight select-none">
-            {greeting}, {session?.user?.name?.split(' ')[0] || 'Ricardo'}!
+            {greeting}, {session?.user?.name?.split(' ')[0] || 'Administrador'}!
           </h1>
           <p className="text-[#5F6775] text-sm mt-1 flex items-center gap-2 select-none">
             <span className="relative flex h-2.5 w-2.5">
@@ -326,7 +416,7 @@ export default async function DashboardPage() {
         {stats.map((stat) => (
           <Card key={stat.label} className={`border-t-4 shadow-sm flex flex-col justify-between hover:shadow-md transition-shadow select-none ${stat.border}`}>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider">
+              <CardTitle className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">
                 {stat.label}
               </CardTitle>
               <stat.icon className={`w-4 h-4 ${stat.color} shrink-0`} />

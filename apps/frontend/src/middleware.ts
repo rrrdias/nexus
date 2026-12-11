@@ -11,8 +11,13 @@ export default auth(async (req) => {
 
   const isOnApiAuth = pathname.includes('/api/auth')
   const isOnLogin = pathname === '/login' || pathname === '/nexus/login' || pathname.endsWith('/login')
+  const isAgendamentoRoute =
+    pathname === '/agendamento' ||
+    pathname.startsWith('/agendamento/') ||
+    pathname === '/nexus/agendamento' ||
+    pathname.startsWith('/nexus/agendamento/')
   const isPublicRoute =
-    pathname.includes('/agendamento') ||
+    isAgendamentoRoute ||
     pathname.includes('/api/public') ||
     pathname.includes('/loadingpage') ||
     pathname.includes('/landingpage') ||
@@ -31,13 +36,13 @@ export default auth(async (req) => {
 
   // Tratamento da rota pública de agendamento de provas com sessão segura HMAC de 30 minutos
   if (isPublicRoute) {
-    if (pathname.includes('/agendamento')) {
+    if (isAgendamentoRoute) {
       const urlMat =
         req.nextUrl.searchParams.get('matricula')?.trim() ||
         req.nextUrl.searchParams.get('userid')?.trim()
       const existingCookie = req.cookies.get('nexus_student_session')?.value?.trim()
 
-      if (urlMat) {
+      if (urlMat && /^[A-Za-z0-9_-]{1,32}$/.test(urlMat)) {
         // Nova sessão iniciada ou alternada a partir da URL
         const token = await createStudentSessionToken(urlMat)
         const res = NextResponse.next()
@@ -64,7 +69,7 @@ export default auth(async (req) => {
     return
   }
 
-  // Não autenticado tentando acessar rota protegida -> manda para /nexus/login
+  // Não autenticado tentando acessar rota protegida -> redireciona para /nexus/login
   if (!isLoggedIn && !isOnLogin) {
     const loginUrl = new URL('/nexus/login', req.url)
     return NextResponse.redirect(loginUrl)

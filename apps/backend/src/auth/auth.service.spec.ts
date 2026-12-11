@@ -6,14 +6,21 @@ describe('AuthService (RBAC and Login Test)', () => {
   let service: AuthService;
   let db: any;
   let jwtService: any;
+  const originalEnv = { ...process.env };
 
   beforeEach(() => {
-    const queryBuilder = {
+    const queryBuilder: any = {
       select: jest.fn().mockReturnThis(),
       from: jest.fn().mockReturnThis(),
       innerJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       limit: jest.fn(),
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      insert: jest.fn().mockReturnThis(),
+      values: jest.fn().mockReturnThis(),
+      onConflictDoNothing: jest.fn().mockResolvedValue([]),
+      execute: jest.fn().mockResolvedValue([]),
     };
 
     db = queryBuilder;
@@ -23,6 +30,11 @@ describe('AuthService (RBAC and Login Test)', () => {
     };
 
     service = new AuthService(db, jwtService);
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    jest.restoreAllMocks();
   });
 
   it('should authenticate user and set isSuperAdmin TRUE when in Super Admin group', async () => {

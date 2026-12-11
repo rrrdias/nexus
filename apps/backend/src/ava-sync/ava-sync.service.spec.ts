@@ -84,8 +84,10 @@ describe('AvaSyncService (Moodle Sync & Deduplication)', () => {
     );
 
     expect(result.status).toBe('success');
-    // 1) UPDATE ava_progress_report SET enrolment_status = 'Cancelado', 2) INSERT INTO ava_consolidated_report ... ON CONFLICT DO UPDATE, 3) UPDATE tutoria_engajamento_aluno SET enrolment_status
+    // 1) UPDATE ava_progress_report SET enrolment_status = 'Cancelado' (com guarda active_before), 2) INSERT INTO ava_consolidated_report ... ON CONFLICT DO UPDATE, 3) UPDATE tutoria_engajamento_aluno SET enrolment_status
     expect(db.execute).toHaveBeenCalledTimes(3);
+    const firstSqlArg = JSON.stringify(db.execute.mock.calls[0][0]);
+    expect(firstSqlArg).toContain('active_before');
   });
 
   it('should enforce 2h distributed cooldown via CacheService on triggerMoodleUpdate', async () => {

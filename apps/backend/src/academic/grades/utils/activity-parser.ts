@@ -42,13 +42,18 @@ export function detectListaNotasTruncated(
   const trimmed = raw.trim();
   if (!trimmed) return false;
 
-  if (trimmed.length >= 1024) {
+  if (trimmed.length >= 1024 || Buffer.byteLength(trimmed, 'utf8') >= 1024) {
+    return true;
+  }
+
+  if (trimmed.endsWith('|')) {
     return true;
   }
 
   const items = trimmed.split('|');
   if (items.length > 1) {
-    const firstPartsCount = items[0] ? items[0].split(':').length : 0;
+    const firstParts = items[0] ? items[0].split(':') : [];
+    const firstPartsCount = firstParts.length;
     const lastItem = items[items.length - 1];
     if (!lastItem) return false;
     const lastParts = lastItem.split(':');
@@ -58,6 +63,14 @@ export function detectListaNotasTruncated(
       firstPartsCount >= 4 &&
       lastParts.length === 3 &&
       !isDateString(lastParts[2]?.trim())
+    ) {
+      return true;
+    }
+    if (
+      firstPartsCount >= 4 &&
+      lastParts.length >= 4 &&
+      isDateString(firstParts[3]?.trim()) &&
+      !isDateString(lastParts[3]?.trim())
     ) {
       return true;
     }
@@ -117,10 +130,20 @@ export function parseActivities(
       }
 
       if (parts.length === 3) {
-        if (isLastItem && firstPartsCount >= 4 && !isDateString(third)) {
-          return null;
-        }
         const hasGrade = isValidGrade(second);
+        if (isLastItem && firstPartsCount >= 4 && !isDateString(third)) {
+          return {
+            nome,
+            status: hasGrade
+              ? 'Avaliado'
+              : second === '-'
+                ? 'Pendente'
+                : second,
+            nota: hasGrade ? second : null,
+            notaMax: null,
+            data: '-',
+          };
+        }
         if (isDateString(third)) {
           return {
             nome,
@@ -464,6 +487,42 @@ function findPrefixMatchKey(
   return null;
 }
 
+function isApsActivityName(name: string): boolean {
+  const norm = normalizeName(name);
+  return (
+    /\baps\s*\d+/i.test(norm) ||
+    /atividade\s+pratica\s+supervisionada\s*\d+/i.test(norm)
+  );
+}
+
+function enrichMissingApsNotaMax(activities: ParsedGradeActivity[]): void {
+  const apsWithMax = activities.filter(
+    (act) => isApsActivityName(act.nome) && Boolean(act.notaMax),
+  );
+  const uniqueMaxes = Array.from(
+    new Set(apsWithMax.map((act) => act.notaMax as string)),
+  );
+  if (uniqueMaxes.length !== 1) return;
+
+  const siblingMax = uniqueMaxes[0];
+  const siblingMaxNum = parseFloat(siblingMax.replace(',', '.'));
+  if (isNaN(siblingMaxNum)) return;
+
+  for (const act of activities) {
+    if (
+      isApsActivityName(act.nome) &&
+      act.nota !== null &&
+      act.nota !== undefined &&
+      !act.notaMax
+    ) {
+      const notaNum = parseFloat(act.nota.replace(',', '.'));
+      if (!isNaN(notaNum) && notaNum <= siblingMaxNum) {
+        act.notaMax = siblingMax;
+      }
+    }
+  }
+}
+
 export function reconcileStudentPhaseActivities(
   sources: StudentActivitySources,
 ): ReconciledStudentActivitiesResult {
@@ -592,6 +651,10 @@ export function reconcileStudentPhaseActivities(
   const f2Activities = sortActivitiesByPhaseOrder(Array.from(f2Map.values()));
   const f3Activities = sortActivitiesByPhaseOrder(Array.from(f3Map.values()));
 
+  enrichMissingApsNotaMax(f1Activities);
+  enrichMissingApsNotaMax(f2Activities);
+  enrichMissingApsNotaMax(f3Activities);
+
   const hasComplementaryPhaseLists = Boolean(
     sources.listaFase1?.trim() ||
     sources.listaFase2?.trim() ||
@@ -601,9 +664,24 @@ export function reconcileStudentPhaseActivities(
     sources.progressoListaFase3?.trim(),
   );
 
+  const hasCompletedWithoutGrade = [
+    ...f1Activities,
+    ...f2Activities,
+    ...f3Activities,
+  ].some((act) => {
+    if (act.nota !== null && act.nota !== undefined) return false;
+    const st = (act.status || '').toLowerCase();
+    return (
+      st.includes('conclu') ||
+      st.includes('avaliad') ||
+      st.includes('feito') ||
+      st.includes('realiz')
+    );
+  });
+
   const isTruncatedUncompensated =
     detectListaNotasTruncated(sources.listaNotas) &&
-    !hasComplementaryPhaseLists;
+    (!hasComplementaryPhaseLists || hasCompletedWithoutGrade);
 
   return {
     f1Activities,

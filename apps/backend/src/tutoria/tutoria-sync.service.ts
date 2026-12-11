@@ -86,6 +86,19 @@ export class TutoriaSyncService {
   // Sincronização automática 2x ao dia: 04:00 AM e 13:00 PM
   @Cron('0 4,13 * * *')
   async handleScheduledSync() {
+    if (this.cacheService) {
+      const acquired = await this.cacheService.acquireLock(
+        'lock:cron:tutoria-sync',
+        3600,
+      );
+      if (!acquired) {
+        this.logger.warn(
+          '⏰ [CRON] Lock distribuído ativo em outra réplica. Ignorando sincronização da Tutoria.',
+        );
+        return;
+      }
+    }
+
     this.logger.log(
       '⏰ [CRON] Executando sincronização agendada de logs da Tutoria (EaD - ID 63)...',
     );
@@ -96,6 +109,8 @@ export class TutoriaSyncService {
         '❌ [CRON] Falha na sincronização agendada de logs da Tutoria:',
         err.message,
       );
+    } finally {
+      await this.cacheService?.releaseLock('lock:cron:tutoria-sync');
     }
   }
 
@@ -401,9 +416,16 @@ export class TutoriaSyncService {
     }
   }
 
-  private isAvisosCourse(codigo?: string | null, nome?: string | null): boolean {
-    const code = String(codigo || '').trim().toUpperCase();
-    const name = String(nome || '').trim().toLowerCase();
+  private isAvisosCourse(
+    codigo?: string | null,
+    nome?: string | null,
+  ): boolean {
+    const code = String(codigo || '')
+      .trim()
+      .toUpperCase();
+    const name = String(nome || '')
+      .trim()
+      .toLowerCase();
     return code.startsWith('SM_AVISOS') || name.includes('sala de avisos');
   }
 
@@ -589,7 +611,9 @@ export class TutoriaSyncService {
         "updatedAt" = now();
     `);
 
-    const gradePeriodoFilter = periodo ? sql`AND g.periodo = ${periodo}` : sql``;
+    const gradePeriodoFilter = periodo
+      ? sql`AND g.periodo = ${periodo}`
+      : sql``;
 
     // 2. Garantir que disciplinas ativas sem nenhum acesso/clique no AVA também apareçam no acompanhamento (risco crítico / 0 acessos)
     await this.db.execute(sql`
@@ -665,7 +689,6 @@ export class TutoriaSyncService {
           OR trim(g.enrolment_status) = ''
           OR (
             lower(g.enrolment_status) NOT LIKE '%cancel%'
-            AND lower(g.enrolment_status) NOT LIKE '%tranc%'
             AND lower(g.enrolment_status) NOT LIKE '%deslig%'
           )
         )

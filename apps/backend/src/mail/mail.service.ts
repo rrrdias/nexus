@@ -6,6 +6,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import { getMailConfig, MailConfig } from './mail.config';
+import { getAllowedCorsOrigins, isOriginAllowed } from '../config/app-config';
 import {
   getPasswordResetTemplate,
   getWelcomeUserTemplate,
@@ -48,6 +49,12 @@ export class MailService implements OnModuleInit {
 
   private initTransporter() {
     try {
+      if (!this.config.user || !this.config.pass) {
+        this.logger.warn(
+          'Credenciais SMTP (SMTP_USER / SMTP_PASS) não configuradas. O envio de e-mails pode falhar.',
+        );
+      }
+
       this.transporter = nodemailer.createTransport({
         host: this.config.host,
         port: this.config.port,
@@ -59,7 +66,8 @@ export class MailService implements OnModuleInit {
         },
         tls: {
           minVersion: 'TLSv1.2',
-          rejectUnauthorized: false,
+          rejectUnauthorized:
+            process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== 'false',
         },
         connectionTimeout: Math.min(this.config.timeoutSeconds, 8) * 1000,
         greetingTimeout: Math.min(this.config.timeoutSeconds, 8) * 1000,
@@ -163,12 +171,29 @@ export class MailService implements OnModuleInit {
       configured.includes('127.0.0.1');
 
     let chosen = configured || 'http://localhost:3002';
-    if (
-      isConfiguredLocalhost &&
-      originUrl &&
-      /^https?:\/\//i.test(originUrl.trim())
-    ) {
-      chosen = originUrl.trim().replace(/\/+$/, '');
+    const trimmedOrigin = originUrl?.trim();
+    if (isConfiguredLocalhost && trimmedOrigin) {
+      try {
+        const parsed = new URL(trimmedOrigin);
+        const allowedOrigins = getAllowedCorsOrigins();
+        const validProtocol =
+          parsed.protocol === 'http:' || parsed.protocol === 'https:';
+        if (
+          validProtocol &&
+          allowedOrigins.length > 0 &&
+          isOriginAllowed(parsed.origin, allowedOrigins)
+        ) {
+          chosen = parsed.origin;
+        } else {
+          this.logger.warn(
+            `Origem não autorizada ignorada em resolvePublicBaseUrl: ${trimmedOrigin}`,
+          );
+        }
+      } catch {
+        this.logger.warn(
+          `URL de origem inválida ignorada em resolvePublicBaseUrl: ${trimmedOrigin}`,
+        );
+      }
     }
 
     return chosen.endsWith('/nexus') ? chosen : `${chosen}/nexus`;

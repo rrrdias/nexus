@@ -112,7 +112,7 @@ services:
       SMTP_HOST: ${SMTP_HOST:-smtp.office365.com}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-sistemas.ted@aee.edu.br}
-      SMTP_PASS: ${SMTP_PASS:-b4<VB93wu2}
+      SMTP_PASS: ${SMTP_PASS}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Sistemas TED}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-sistemas.ted@aee.edu.br}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-Sistemas TED <sistemas.ted@aee.edu.br>}

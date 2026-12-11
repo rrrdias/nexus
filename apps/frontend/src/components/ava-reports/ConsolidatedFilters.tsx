@@ -42,15 +42,41 @@ export function ConsolidatedFilters({
     unidades_tematicas: searchParams.get("unidades_tematicas") || "",
   })
 
-  // Close popover when clicking outside
+  // Sincroniza estado local quando searchParams mudam (ex.: Voltar/Avançar ou Sidebar)
+  useEffect(() => {
+    setFilters({
+      search: searchParams.get("search") || "",
+      periodo: searchParams.get("periodo") !== null ? searchParams.get("periodo")! : DEFAULT_PERIOD,
+      unidade_fisica: searchParams.get("unidade_fisica") || "",
+      curso: searchParams.get("curso") || "",
+      enrolment_status: searchParams.get("enrolment_status") || "",
+      lastaccess: searchParams.get("lastaccess") || "",
+      progresso_fase1: searchParams.get("progresso_fase1") || "",
+      progresso_fase2: searchParams.get("progresso_fase2") || "",
+      progresso_fase3: searchParams.get("progresso_fase3") || "",
+      tipo_turma: searchParams.get("tipo_turma") || "",
+      unidades_tematicas: searchParams.get("unidades_tematicas") || "",
+    })
+  }, [searchParams])
+
+  // Close popover when clicking outside or pressing Escape
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
         setIsOpen(false)
       }
     }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false)
+      }
+    }
     document.addEventListener("mousedown", handleClickOutside)
-    return () => document.removeEventListener("mousedown", handleClickOutside)
+    document.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
   }, [])
 
   const handleApply = () => {
@@ -126,13 +152,27 @@ export function ConsolidatedFilters({
     filters.progresso_fase3,
     isEad ? filters.tipo_turma : "",
     isEad ? filters.unidades_tematicas : "",
-    filters.periodo && filters.periodo !== DEFAULT_PERIOD ? filters.periodo : null,
+    filters.periodo !== DEFAULT_PERIOD ? "periodo" : null,
   ].filter(Boolean).length
+
+  const urlPeriodo = searchParams.get("periodo")
+  const hasUrlFilters =
+    Boolean(searchParams.get("search")) ||
+    Boolean(searchParams.get("unidade_fisica")) ||
+    Boolean(searchParams.get("curso")) ||
+    Boolean(searchParams.get("enrolment_status")) ||
+    Boolean(searchParams.get("lastaccess")) ||
+    Boolean(searchParams.get("progresso_fase1")) ||
+    Boolean(searchParams.get("progresso_fase2")) ||
+    Boolean(searchParams.get("progresso_fase3")) ||
+    Boolean(isEad && searchParams.get("tipo_turma")) ||
+    Boolean(isEad && searchParams.get("unidades_tematicas")) ||
+    (urlPeriodo !== null && urlPeriodo !== DEFAULT_PERIOD)
 
   const hasAnyActiveFilter =
     activeFiltersCount > 0 ||
     filters.search.trim().length > 0 ||
-    Boolean(searchParams.get("search"))
+    hasUrlFilters
 
 
   return (
@@ -148,9 +188,11 @@ export function ConsolidatedFilters({
           className="pl-9 pr-8 text-xs bg-gray-50/50 border-gray-2 focus:bg-white h-10 rounded-lg"
         />
         {filters.search && (
-          <button 
+          <button
+            type="button"
             onClick={() => { setFilters(prev => ({ ...prev, search: "" })); }}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-4 hover:text-gray-6"
+            aria-label="Limpar busca"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-4 hover:text-gray-6 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -170,7 +212,10 @@ export function ConsolidatedFilters({
         {/* Popover de Filtros Avançados */}
         <div className="relative" ref={popoverRef}>
           <Button
+            type="button"
             variant="outline"
+            aria-expanded={isOpen}
+            aria-haspopup="dialog"
             onClick={() => setIsOpen(!isOpen)}
             className={`h-10 px-3 text-xs font-semibold rounded-lg border-gray-2 gap-1.5 ${
               activeFiltersCount > 0 ? "border-green-brand text-green-dark bg-green-50/40" : "text-gray-6"
@@ -186,18 +231,28 @@ export function ConsolidatedFilters({
           </Button>
 
           {isOpen && (
-            <div className="absolute right-0 top-12 w-80 bg-white border border-gray-2 shadow-2xl rounded-2xl p-5 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-4">
+            <div
+              role="dialog"
+              aria-label="Filtros avançados"
+              className="absolute right-0 top-12 w-80 bg-white border border-gray-2 shadow-2xl rounded-2xl p-5 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-4"
+            >
               <div className="flex items-center justify-between border-b border-gray-1 pb-3">
                 <h4 className="text-sm font-extrabold text-navy">Filtros Avançados</h4>
-                <button onClick={() => setIsOpen(false)} className="text-gray-4 hover:text-gray-6">
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Fechar filtros"
+                  className="text-gray-4 hover:text-gray-6 cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Período */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Período Letivo</label>
+                <label htmlFor="filter-periodo" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Período Letivo</label>
                 <select
+                  id="filter-periodo"
                   value={filters.periodo}
                   onChange={(e) => setFilters(prev => ({ ...prev, periodo: e.target.value }))}
                   className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
@@ -211,8 +266,9 @@ export function ConsolidatedFilters({
 
               {/* Polo / Unidade Física */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Polo (Unidade Física)</label>
+                <label htmlFor="filter-polo" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Polo (Unidade Física)</label>
                 <select
+                  id="filter-polo"
                   value={filters.unidade_fisica}
                   onChange={(e) => setFilters(prev => ({ ...prev, unidade_fisica: e.target.value }))}
                   className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
@@ -226,9 +282,10 @@ export function ConsolidatedFilters({
 
               {/* Curso / Graduação */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Curso / Graduação</label>
+                <label htmlFor="filter-curso" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Curso / Graduação</label>
                 {uniqueCursos && uniqueCursos.length > 0 ? (
                   <select
+                    id="filter-curso"
                     value={filters.curso}
                     onChange={(e) => setFilters(prev => ({ ...prev, curso: e.target.value }))}
                     className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
@@ -240,6 +297,7 @@ export function ConsolidatedFilters({
                   </select>
                 ) : (
                   <Input
+                    id="filter-curso"
                     placeholder="Filtrar por nome do curso..."
                     value={filters.curso}
                     onChange={(e) => setFilters(prev => ({ ...prev, curso: e.target.value }))}
@@ -250,8 +308,9 @@ export function ConsolidatedFilters({
 
               {/* Status de Matrícula */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Status da Matrícula</label>
+                <label htmlFor="filter-status" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Status da Matrícula</label>
                 <select
+                  id="filter-status"
                   value={filters.enrolment_status}
                   onChange={(e) => setFilters(prev => ({ ...prev, enrolment_status: e.target.value }))}
                   className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
@@ -265,8 +324,9 @@ export function ConsolidatedFilters({
 
               {/* Acesso */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Engajamento / Acesso</label>
+                <label htmlFor="filter-acesso" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Engajamento / Acesso</label>
                 <select
+                  id="filter-acesso"
                   value={filters.lastaccess}
                   onChange={(e) => setFilters(prev => ({ ...prev, lastaccess: e.target.value }))}
                   className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
@@ -279,8 +339,9 @@ export function ConsolidatedFilters({
 
               {/* Progresso na Fase 01 */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Progresso na Fase 01</label>
+                <label htmlFor="filter-progresso-fase1" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Progresso na Fase 01</label>
                 <select
+                  id="filter-progresso-fase1"
                   value={filters.progresso_fase1}
                   onChange={(e) => setFilters(prev => ({ ...prev, progresso_fase1: e.target.value }))}
                   className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
@@ -294,8 +355,9 @@ export function ConsolidatedFilters({
 
               {/* Progresso na Fase 02 */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Progresso na Fase 02</label>
+                <label htmlFor="filter-progresso-fase2" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Progresso na Fase 02</label>
                 <select
+                  id="filter-progresso-fase2"
                   value={filters.progresso_fase2}
                   onChange={(e) => setFilters(prev => ({ ...prev, progresso_fase2: e.target.value }))}
                   className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
@@ -308,8 +370,9 @@ export function ConsolidatedFilters({
 
               {/* Progresso na Fase 03 */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Progresso na Fase 03</label>
+                <label htmlFor="filter-progresso-fase3" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Progresso na Fase 03</label>
                 <select
+                  id="filter-progresso-fase3"
                   value={filters.progresso_fase3}
                   onChange={(e) => setFilters(prev => ({ ...prev, progresso_fase3: e.target.value }))}
                   className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
@@ -324,8 +387,9 @@ export function ConsolidatedFilters({
                 <>
                   {/* Tipo de Turma (EaD) */}
                   <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Tipo de Turma</label>
+                    <label htmlFor="filter-tipo-turma" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Tipo de Turma</label>
                     <select
+                      id="filter-tipo-turma"
                       value={filters.tipo_turma}
                       onChange={(e) => setFilters(prev => ({ ...prev, tipo_turma: e.target.value }))}
                       className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
@@ -338,13 +402,15 @@ export function ConsolidatedFilters({
 
                   {/* Unidades Temáticas (EaD) */}
                   <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Unidades Temáticas</label>
+                    <label htmlFor="filter-uts" className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">Unidades Temáticas</label>
                     <select
+                      id="filter-uts"
                       value={filters.unidades_tematicas}
                       onChange={(e) => setFilters(prev => ({ ...prev, unidades_tematicas: e.target.value }))}
                       className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
                     >
                       <option value="">Todas</option>
+                      <option value="0">Sem Unid. Temática (0)</option>
                       <option value="8">8 Unidades</option>
                       <option value="10">10 Unidades</option>
                       <option value="12">12 Unidades</option>

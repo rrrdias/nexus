@@ -9,8 +9,11 @@ if (!process.env.DATABASE_URL) {
   dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 }
 
-const connectionString =
-  process.env.DATABASE_URL ||
-  'postgresql://admin:1213122@127.0.0.1:5433/core_db';
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error(
+    'DATABASE_URL environment variable is required to initialize the database connection.',
+  );
+}
 const conn = postgres(connectionString);
 export const db = drizzle(conn, { schema });

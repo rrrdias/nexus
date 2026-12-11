@@ -3,10 +3,19 @@ import * as crypto from 'crypto';
 const SESSION_TTL_MS = 30 * 60 * 1000; // 30 minutos em milissegundos
 
 export function getStudentSessionSecret(): string {
-  return (
+  const configured =
     process.env.STUDENT_SESSION_SECRET ||
-    'nexus_student_session_secret_key_2026'
-  );
+    process.env.JWT_SECRET ||
+    process.env.AUTH_SECRET;
+  if (configured) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'CRITICAL SECURITY ERROR: STUDENT_SESSION_SECRET (or JWT_SECRET/AUTH_SECRET) must be set in production!',
+    );
+  }
+  return 'nexus_student_session_dev_only_secret';
 }
 
 export function createStudentSessionToken(

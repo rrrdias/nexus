@@ -46,9 +46,7 @@ export class TutoriaTeologiaService {
 
     if (filters.faixaTempo) {
       if (filters.faixaTempo === 'ate_30') {
-        conditions.push(
-          sql`COALESCE(e.tempo_total_minutos::numeric, 0) <= 30`,
-        );
+        conditions.push(sql`COALESCE(e.tempo_total_minutos::numeric, 0) <= 30`);
       } else if (
         filters.faixaTempo === 'ate_60' ||
         filters.faixaTempo === '30_a_60'
@@ -84,7 +82,7 @@ export class TutoriaTeologiaService {
     if (filters.enrolmentStatus && filters.enrolmentStatus !== 'todos') {
       if (filters.enrolmentStatus === 'ativo') {
         conditions.push(
-          sql`(e.enrolment_status IS NULL OR lower(e.enrolment_status) LIKE '%ativ%' OR lower(e.enrolment_status) LIKE '%matriculad%')`,
+          sql`(e.enrolment_status IS NULL OR (lower(e.enrolment_status) LIKE '%ativ%' AND lower(e.enrolment_status) NOT LIKE '%inativ%') OR lower(e.enrolment_status) LIKE '%matriculad%')`,
         );
       } else if (filters.enrolmentStatus === 'suspenso') {
         conditions.push(
