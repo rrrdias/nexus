@@ -3,8 +3,8 @@ const SESSION_TTL_MS = 30 * 60 * 1000 // 30 minutos
 export function getStudentSessionSecret(): string {
   const configured =
     process.env.STUDENT_SESSION_SECRET ||
-    process.env.AUTH_SECRET ||
-    process.env.JWT_SECRET
+    process.env.JWT_SECRET ||
+    process.env.AUTH_SECRET
   if (configured) {
     return configured
   }
