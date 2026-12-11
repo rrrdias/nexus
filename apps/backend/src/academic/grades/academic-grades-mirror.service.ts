@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { and, asc, eq, ilike, inArray, notInArray, or, sql } from 'drizzle-orm';
 import { DB_CONNECTION } from '../../db/db.provider';
@@ -25,12 +25,173 @@ import {
 } from './utils/enrolment-resolver';
 
 @Injectable()
-export class AcademicGradesMirrorService {
+export class AcademicGradesMirrorService implements OnModuleInit {
   private readonly logger = new Logger(AcademicGradesMirrorService.name);
+  private hasEnsuredSchema = false;
 
   constructor(
     @Inject(DB_CONNECTION) private readonly db: PostgresJsDatabase<any>,
   ) {}
+
+  async onModuleInit() {
+    await this.ensureAcademicGradesSchema();
+  }
+
+  /**
+   * Garante de forma idempotente que as tabelas, colunas e índices do módulo
+   * de Integração de Notas existam no banco (mesmo sem drizzle-kit push em produção).
+   */
+  async ensureAcademicGradesSchema() {
+    if (this.hasEnsuredSchema || typeof this.db?.execute !== 'function') {
+      return;
+    }
+
+    try {
+      await this.db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "academic_online_turma" (
+          "id" text PRIMARY KEY NOT NULL,
+          "turma" text NOT NULL,
+          "cod_turma" text,
+          "disciplina" text NOT NULL,
+          "nome_disciplina" text NOT NULL,
+          "cod_disciplina" text,
+          "curso" text,
+          "curso_nome" text,
+          "curso_instituicao" text,
+          "periodo" text NOT NULL,
+          "modelagem" text DEFAULT 'DISCIPLINA 100% ONLINE' NOT NULL,
+          "sourceInstitution" text DEFAULT 'ead' NOT NULL,
+          "moodle_course_id" text,
+          "moodle_course_fullname" text,
+          "total_alunos" integer DEFAULT 0 NOT NULL,
+          "total_matriculados" integer DEFAULT 0 NOT NULL,
+          "total_suspensos" integer DEFAULT 0 NOT NULL,
+          "total_cancelados" integer DEFAULT 0 NOT NULL,
+          "synced_at" timestamp DEFAULT now() NOT NULL,
+          "updatedAt" timestamp DEFAULT now() NOT NULL
+        );
+
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "cod_turma" text;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "cod_disciplina" text;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "curso" text;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "curso_nome" text;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "curso_instituicao" text;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "modelagem" text DEFAULT 'DISCIPLINA 100% ONLINE' NOT NULL;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "sourceInstitution" text DEFAULT 'ead' NOT NULL;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "moodle_course_id" text;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "moodle_course_fullname" text;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "total_alunos" integer DEFAULT 0 NOT NULL;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "total_matriculados" integer DEFAULT 0 NOT NULL;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "total_suspensos" integer DEFAULT 0 NOT NULL;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "total_cancelados" integer DEFAULT 0 NOT NULL;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "synced_at" timestamp DEFAULT now() NOT NULL;
+        ALTER TABLE "academic_online_turma" ADD COLUMN IF NOT EXISTS "updatedAt" timestamp DEFAULT now() NOT NULL;
+
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_turma_periodo" ON "academic_online_turma" ("periodo");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_turma_inst" ON "academic_online_turma" ("sourceInstitution");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_turma_disc" ON "academic_online_turma" ("disciplina");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_turma_codigo" ON "academic_online_turma" ("turma");
+
+        CREATE TABLE IF NOT EXISTS "academic_online_matricula" (
+          "id" text PRIMARY KEY NOT NULL,
+          "turma_id" text NOT NULL REFERENCES "academic_online_turma"("id") ON DELETE CASCADE,
+          "usuario_id" text NOT NULL,
+          "matricula" text NOT NULL,
+          "nome_aluno" text NOT NULL,
+          "email_aluno" text,
+          "cpf_aluno" text,
+          "periodo" text NOT NULL,
+          "situacao_lyceum" text,
+          "ativo_lyceum" text,
+          "status_matricula" text NOT NULL,
+          "enrolment_status_ava" text,
+          "bloqueio_lancamento" boolean DEFAULT false NOT NULL,
+          "synced_at" timestamp DEFAULT now() NOT NULL,
+          "updatedAt" timestamp DEFAULT now() NOT NULL
+        );
+
+        ALTER TABLE "academic_online_matricula" ADD COLUMN IF NOT EXISTS "email_aluno" text;
+        ALTER TABLE "academic_online_matricula" ADD COLUMN IF NOT EXISTS "cpf_aluno" text;
+        ALTER TABLE "academic_online_matricula" ADD COLUMN IF NOT EXISTS "situacao_lyceum" text;
+        ALTER TABLE "academic_online_matricula" ADD COLUMN IF NOT EXISTS "ativo_lyceum" text;
+        ALTER TABLE "academic_online_matricula" ADD COLUMN IF NOT EXISTS "enrolment_status_ava" text;
+        ALTER TABLE "academic_online_matricula" ADD COLUMN IF NOT EXISTS "bloqueio_lancamento" boolean DEFAULT false NOT NULL;
+        ALTER TABLE "academic_online_matricula" ADD COLUMN IF NOT EXISTS "synced_at" timestamp DEFAULT now() NOT NULL;
+        ALTER TABLE "academic_online_matricula" ADD COLUMN IF NOT EXISTS "updatedAt" timestamp DEFAULT now() NOT NULL;
+
+        CREATE UNIQUE INDEX IF NOT EXISTS "unq_ac_online_mat_turma_aluno" ON "academic_online_matricula" ("turma_id", "matricula");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_mat_turma" ON "academic_online_matricula" ("turma_id");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_mat_aluno" ON "academic_online_matricula" ("matricula");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_mat_status" ON "academic_online_matricula" ("status_matricula");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_mat_periodo" ON "academic_online_matricula" ("periodo");
+
+        CREATE TABLE IF NOT EXISTS "academic_online_nota" (
+          "id" text PRIMARY KEY NOT NULL,
+          "turma_id" text NOT NULL REFERENCES "academic_online_turma"("id") ON DELETE CASCADE,
+          "matricula_id" text NOT NULL REFERENCES "academic_online_matricula"("id") ON DELETE CASCADE,
+          "matricula" text NOT NULL,
+          "sourceInstitution" text DEFAULT 'ead' NOT NULL,
+          "moodle_course_id" text,
+          "moodle_user_id" text,
+          "va1_raw" text,
+          "va2_raw" text,
+          "va3_raw" text,
+          "media_raw" text,
+          "va1_nota" numeric(5, 2),
+          "va2_nota" numeric(5, 2),
+          "va3_nota" numeric(5, 2),
+          "media_final_nota" numeric(5, 2),
+          "va1_status" text DEFAULT 'Pendente' NOT NULL,
+          "va2_status" text DEFAULT 'Pendente' NOT NULL,
+          "va3_status" text DEFAULT 'Pendente' NOT NULL,
+          "itens_va1" text,
+          "itens_va2" text,
+          "itens_va3" text,
+          "raw_lista_notas" text,
+          "status_consolidacao" text DEFAULT 'pendente' NOT NULL,
+          "divergencia_motivo" text,
+          "last_ava_sync_at" timestamp,
+          "updatedAt" timestamp DEFAULT now() NOT NULL
+        );
+
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "sourceInstitution" text DEFAULT 'ead' NOT NULL;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "moodle_course_id" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "moodle_user_id" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "va1_raw" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "va2_raw" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "va3_raw" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "media_raw" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "va1_nota" numeric(5, 2);
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "va2_nota" numeric(5, 2);
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "va3_nota" numeric(5, 2);
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "media_final_nota" numeric(5, 2);
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "va1_status" text DEFAULT 'Pendente' NOT NULL;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "va2_status" text DEFAULT 'Pendente' NOT NULL;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "va3_status" text DEFAULT 'Pendente' NOT NULL;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "itens_va1" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "itens_va2" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "itens_va3" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "raw_lista_notas" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "status_consolidacao" text DEFAULT 'pendente' NOT NULL;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "divergencia_motivo" text;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "last_ava_sync_at" timestamp;
+        ALTER TABLE "academic_online_nota" ADD COLUMN IF NOT EXISTS "updatedAt" timestamp DEFAULT now() NOT NULL;
+
+        CREATE UNIQUE INDEX IF NOT EXISTS "unq_ac_online_nota_turma_mat" ON "academic_online_nota" ("turma_id", "matricula");
+        CREATE UNIQUE INDEX IF NOT EXISTS "unq_ac_online_nota_mat_id" ON "academic_online_nota" ("matricula_id");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_nota_turma" ON "academic_online_nota" ("turma_id");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_nota_mat" ON "academic_online_nota" ("matricula");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_nota_mat_id" ON "academic_online_nota" ("matricula_id");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_nota_status_cons" ON "academic_online_nota" ("status_consolidacao");
+        CREATE INDEX IF NOT EXISTS "idx_ac_online_nota_fase_status" ON "academic_online_nota" ("va1_status", "va2_status", "va3_status");
+      `);
+      this.hasEnsuredSchema = true;
+    } catch (err: any) {
+      this.logger.warn(
+        `Aviso ao garantir schema de academic_online_*: ${err?.message || err}`,
+      );
+    }
+  }
 
   private buildTurmaUnitCondition(instituicao?: string) {
     const trimmed = (instituicao || '').trim();
@@ -70,6 +231,7 @@ export class AcademicGradesMirrorService {
     onProgress?: (progress: number, step: string) => Promise<void>,
     instituicao?: string,
   ): Promise<SyncMirrorSummary> {
+    await this.ensureAcademicGradesSchema();
     const targetPeriods =
       periodo && periodo.trim() ? [periodo.trim()] : getLyceumActivePeriods();
     const resolvedPeriods =
