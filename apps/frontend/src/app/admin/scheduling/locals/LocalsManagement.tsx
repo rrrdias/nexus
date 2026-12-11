@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { createLocal, updateLocal, getLocals } from "@/app/actions/scheduling"
+import { useNexusFeedback } from "@/components/NexusFeedbackProvider"
 import { 
   Building2, 
   MapPin, 
@@ -25,6 +26,7 @@ import {
 
 export function LocalsManagement({ initialLocals }: { initialLocals: any[] }) {
   const router = useRouter()
+  const { confirmAction } = useNexusFeedback()
   const [localsList, setLocalsList] = useState<any[]>(initialLocals || [])
   const [searchTerm, setSearchTerm] = useState("")
   const [loading, setLoading] = useState(false)
@@ -117,8 +119,13 @@ export function LocalsManagement({ initialLocals }: { initialLocals: any[] }) {
 
   const handleToggleStatus = async (local: any) => {
     const actionWord = local.status ? "desativar" : "ativar"
-    const confirm = window.confirm(`Deseja realmente ${actionWord} o polo ${local.nome}?`)
-    if (!confirm) return
+    const confirmed = await confirmAction({
+      title: `${local.status ? "Desativar" : "Ativar"} polo`,
+      description: `Deseja realmente ${actionWord} o polo ${local.nome}?`,
+      confirmLabel: local.status ? "Desativar" : "Ativar",
+      destructive: Boolean(local.status),
+    })
+    if (!confirmed) return
 
     setLoading(true)
     try {
@@ -146,7 +153,7 @@ export function LocalsManagement({ initialLocals }: { initialLocals: any[] }) {
     <div className="space-y-6 relative">
       {/* Toast Alert Banner */}
       {toast.type && (
-        <div className={`fixed top-4 right-4 z-50 p-4 rounded-xl shadow-lg border text-white transition-all flex items-center gap-3 ${
+        <div className={`fixed top-4 right-4 z-[9999] p-4 rounded-xl shadow-lg border text-white transition-all flex items-center gap-3 ${
           toast.type === "success" ? "bg-green-dark border-green-brand" : "bg-[#E53935] border-[#D32F2F]"
         }`}>
           <span className="font-semibold text-sm">{toast.message}</span>

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
+import { useNexusFeedback } from "@/components/NexusFeedbackProvider"
 import {
   Kanban,
   Search,
@@ -101,6 +102,7 @@ const KANBAN_COLUMNS = [
 ]
 
 export function TutoriaKanbanClient({ sessionUser }: TutoriaKanbanClientProps) {
+  const { confirmAction } = useNexusFeedback()
   const [cards, setCards] = useState<any[]>([])
   const [summary, setSummary] = useState<any>({
     pendente: 0,
@@ -284,7 +286,13 @@ export function TutoriaKanbanClient({ sessionUser }: TutoriaKanbanClientProps) {
   // Excluir cartão
   const handleDeleteCard = async () => {
     if (!selectedCard) return
-    if (!confirm("Deseja realmente remover este atendimento do Kanban?")) return
+    const confirmed = await confirmAction({
+      title: "Remover atendimento",
+      description: "Deseja realmente remover este atendimento do Kanban?",
+      confirmLabel: "Remover",
+      destructive: true,
+    })
+    if (!confirmed) return
     setIsDeleting(true)
     try {
       const res: any = await deleteTutoriaKanbanCard(selectedCard.id)

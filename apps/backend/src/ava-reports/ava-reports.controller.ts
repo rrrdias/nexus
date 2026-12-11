@@ -59,13 +59,33 @@ export class AvaReportsController {
   }
 
   @Post('refresh')
-  async refreshFromAva(@Req() req: any, @Body() dto: SyncMoodleDto) {
-    return this.avaReportsService.syncMoodleData(
-      req.user,
-      dto.institution,
-      dto.type,
-      { skipAttTrigger: true },
-    );
+  async refreshFromAva(
+    @Req() req: any,
+    @Body() dto: SyncMoodleDto,
+    @Query('async') isAsync?: string,
+  ) {
+    if (isAsync === 'false') {
+      return this.avaReportsService.syncMoodleData(
+        req.user,
+        dto.institution,
+        dto.type,
+        { skipAttTrigger: true },
+      );
+    }
+
+    await this.avaReportsService.assertAvaAccess(req.user);
+    const { jobId, queue } = await this.jobsService.addAvaSyncJob({
+      institution: dto.institution,
+      type: dto.type,
+      skipAttTrigger: true,
+    });
+    return {
+      success: true,
+      queued: true,
+      jobId,
+      queue,
+      message: 'Atualização dos dados AVA iniciada em segundo plano.',
+    };
   }
 
   @Post('grades')

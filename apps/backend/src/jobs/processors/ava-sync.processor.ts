@@ -8,6 +8,7 @@ import { getAvaMoodleSyncTasks } from '../../ava-sync/moodle-sync-config';
 interface AvaSyncJobData {
   institution?: string;
   type?: 'grades' | 'progress';
+  skipAttTrigger?: boolean;
 }
 
 @Processor(QUEUE_AVA_SYNC, {
@@ -21,7 +22,7 @@ export class AvaSyncProcessor extends WorkerHost {
   }
 
   async process(job: Job<AvaSyncJobData, any, string>): Promise<any> {
-    const { institution, type } = job.data || {};
+    const { institution, type, skipAttTrigger } = job.data || {};
     this.logger.log(
       `Starting AVA Sync job (ID: ${job.id}, inst: ${institution || 'all'}, type: ${type || 'all'})`,
     );
@@ -66,18 +67,19 @@ export class AvaSyncProcessor extends WorkerHost {
         this.logger.log(`[Job ${job.id}] ${overallProgress}% - ${subStep}`);
       };
 
+      const attUrl = skipAttTrigger ? undefined : task.att;
       const res =
         task.type === 'grades'
           ? await this.avaSyncService.syncGrades(
               task.name,
               task.get,
-              task.att,
+              attUrl,
               onProgress,
             )
           : await this.avaSyncService.syncProgress(
               task.name,
               task.get,
-              task.att,
+              attUrl,
               onProgress,
             );
       results.push(res);

@@ -153,6 +153,7 @@ export class JobsService {
   async addAvaSyncJob(data: {
     institution?: string;
     type?: 'grades' | 'progress';
+    skipAttTrigger?: boolean;
   }): Promise<{ jobId: string; queue: string }> {
     const activeJobs =
       typeof this.avaQueue.getActive === 'function'

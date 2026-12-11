@@ -6,9 +6,11 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Search, X, RotateCcw, Download, Filter } from "lucide-react"
 import { exportAuditLogs } from "@/app/actions/audit"
+import { useNexusFeedback } from "@/components/NexusFeedbackProvider"
 
 export function AuditFilters() {
   const router = useRouter()
+  const { showToast } = useNexusFeedback()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const [isPending, startTransition] = useTransition()
@@ -92,7 +94,11 @@ export function AuditFilters() {
       })
 
       if (!data || data.length === 0) {
-        alert("Nenhum registro encontrado para exportar com os filtros atuais.")
+        showToast(
+          "Nenhum registro encontrado para exportar com os filtros atuais.",
+          "warning",
+          "Exportação vazia"
+        )
         return
       }
 
@@ -121,7 +127,11 @@ export function AuditFilters() {
       link.click()
       document.body.removeChild(link)
     } catch (err: any) {
-      alert("Falha ao exportar logs: " + (err.message || "Erro desconhecido"))
+      showToast(
+        "Falha ao exportar logs: " + (err.message || "Erro desconhecido"),
+        "error",
+        "Erro na exportação"
+      )
     } finally {
       setIsExporting(false)
     }

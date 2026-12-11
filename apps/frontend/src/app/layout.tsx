@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/Sidebar"
 import { Topbar } from "@/components/Topbar"
 import { auth } from "@/auth"
 import { IdleTimeoutProvider } from "@/components/IdleTimeoutProvider"
+import { NexusFeedbackProvider } from "@/components/NexusFeedbackProvider"
 import { SessionProvider } from "next-auth/react"
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -54,19 +55,21 @@ export default async function RootLayout({
     <html lang="pt-BR" className="h-screen overflow-hidden">
       <body className="font-sans flex h-screen bg-[#F4F5F7] antialiased overflow-hidden">
         <SessionProvider basePath="/nexus/api/auth">
-          {session ? <Sidebar /> : null}
-          <div className="flex-1 flex flex-col min-w-0 overflow-hidden h-full w-full">
-            {session ? <Topbar /> : null}
-            <main className={`flex-1 overflow-y-auto ${session ? "p-6 lg:p-8" : ""}`}>
-              {session ? (
-                <IdleTimeoutProvider basePath={process.env.NEXT_BASE_PATH || ""}>
-                  {children}
-                </IdleTimeoutProvider>
-              ) : (
-                children
-              )}
-            </main>
-          </div>
+          <NexusFeedbackProvider>
+            {session ? <Sidebar /> : null}
+            <div className="flex-1 flex flex-col min-w-0 overflow-hidden h-full w-full">
+              {session ? <Topbar /> : null}
+              <main className={`flex-1 overflow-y-auto ${session ? "p-6 lg:p-8" : ""}`}>
+                {session ? (
+                  <IdleTimeoutProvider basePath={process.env.NEXT_BASE_PATH || ""}>
+                    {children}
+                  </IdleTimeoutProvider>
+                ) : (
+                  children
+                )}
+              </main>
+            </div>
+          </NexusFeedbackProvider>
         </SessionProvider>
       </body>
     </html>

@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { createOption, updateOption, getOptions } from "@/app/actions/scheduling"
+import { useNexusFeedback } from "@/components/NexusFeedbackProvider"
 import { 
   Clock, 
   Calendar, 
@@ -38,6 +39,7 @@ const TIME_SLOTS_30MIN = [
 ]
 
 export function SlotsManagement({ locals }: { locals: any[] }) {
+  const { confirmAction } = useNexusFeedback()
   const [selectedLocal, setSelectedLocal] = useState("")
   const [selectedDate, setSelectedDate] = useState("")
   const [slotsList, setSlotsList] = useState<any[]>([])
@@ -153,8 +155,13 @@ export function SlotsManagement({ locals }: { locals: any[] }) {
 
   const handleToggleStatus = async (slot: any) => {
     const actionWord = slot.status ? "desativar" : "ativar"
-    const confirm = window.confirm(`Deseja realmente ${actionWord} o horário ${slot.hora.slice(0, 5)}?`)
-    if (!confirm) return
+    const confirmed = await confirmAction({
+      title: `${slot.status ? "Desativar" : "Ativar"} horário`,
+      description: `Deseja realmente ${actionWord} o horário ${slot.hora.slice(0, 5)}?`,
+      confirmLabel: slot.status ? "Desativar" : "Ativar",
+      destructive: Boolean(slot.status),
+    })
+    if (!confirmed) return
 
     setLoading(true)
     try {
@@ -176,7 +183,7 @@ export function SlotsManagement({ locals }: { locals: any[] }) {
     <div className="space-y-6 relative">
       {/* Toast Alert Banner */}
       {toast.type && (
-        <div className={`fixed top-4 right-4 z-50 p-4 rounded-xl shadow-lg border text-white transition-all flex items-center gap-3 ${
+        <div className={`fixed top-4 right-4 z-[9999] p-4 rounded-xl shadow-lg border text-white transition-all flex items-center gap-3 ${
           toast.type === "success" ? "bg-green-dark border-green-brand" : "bg-[#E53935] border-[#D32F2F]"
         }`}>
           <span className="font-semibold text-sm">{toast.message}</span>

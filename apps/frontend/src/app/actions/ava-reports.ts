@@ -28,6 +28,22 @@ export async function refreshAvaDataFromMoodle(institution?: string, type?: 'gra
   }
 }
 
+export async function getAvaJobStatus(queue: string, jobId: string) {
+  try {
+    const data = await fetchFromApi(
+      `/api/jobs/${encodeURIComponent(queue)}/${encodeURIComponent(jobId)}/status`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+      }
+    );
+    return { success: true, data };
+  } catch (error: any) {
+    console.error("[getAvaJobStatus Action Error]:", error);
+    return { success: false, error: error.message || 'Falha ao consultar status da atualização' };
+  }
+}
+
 export async function getConsolidatedAvaData(page: number, size: number, filters: any) {
   try {
     return await fetchFromApi('/api/ava-reports/consolidated', {

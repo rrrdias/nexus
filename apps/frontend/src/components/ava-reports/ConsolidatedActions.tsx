@@ -1,10 +1,15 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { RefreshCw, Download, CheckCircle2, Clock } from "lucide-react"
-import { exportConsolidatedAvaData, refreshAvaDataFromMoodle } from "@/app/actions/ava-reports"
+import {
+  exportConsolidatedAvaData,
+  getAvaJobStatus,
+  refreshAvaDataFromMoodle,
+} from "@/app/actions/ava-reports"
+import { useNexusFeedback } from "@/components/NexusFeedbackProvider"
 
 function formatTimePtBr(dateIso?: string | null) {
   if (!dateIso) return null
@@ -40,30 +45,127 @@ export function ConsolidatedActions({
   nextSync?: string | null
 }) {
   const router = useRouter()
+  const { showToast } = useNexusFeedback()
   const [isRefreshing, startTransition] = useTransition()
   const [isFetchingAva, setIsFetchingAva] = useState(false)
+  const [refreshProgress, setRefreshProgress] = useState<number | null>(null)
+  const [refreshStep, setRefreshStep] = useState<string | null>(null)
   const [justRefreshed, setJustRefreshed] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
+  const mountedRef = useRef(true)
   const isBusy = isFetchingAva || isRefreshing
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const handleRefreshData = async () => {
     setJustRefreshed(false)
     setIsFetchingAva(true)
+    setRefreshProgress(null)
+    setRefreshStep(null)
     try {
       const res = await refreshAvaDataFromMoodle(institution)
       if (!res?.success) {
-        alert(res?.error || "Não foi possível buscar os dados mais recentes no AVA.")
+        showToast(
+          res?.error || "Não foi possível buscar os dados mais recentes no AVA.",
+          "error",
+          "Erro na atualização do AVA"
+        )
+        return
       }
-    } catch (error) {
-      console.error("Erro ao atualizar dados do AVA:", error)
-      alert("Erro ao buscar os dados mais recentes no AVA.")
-    } finally {
-      setIsFetchingAva(false)
+
+      const payload = res.data
+      if (payload?.queued && payload?.jobId && payload?.queue) {
+        setRefreshProgress(5)
+        setRefreshStep("Atualização iniciada em segundo plano...")
+
+        const maxAttempts = 240 // até ~8 minutos
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 2000))
+          if (!mountedRef.current) return
+
+          const statusRes = await getAvaJobStatus(payload.queue, payload.jobId)
+          if (!statusRes?.success || !statusRes.data) continue
+
+          const job = statusRes.data
+          if (typeof job.progress === "number") {
+            setRefreshProgress(job.progress)
+          }
+          if (job.step) {
+            setRefreshStep(job.step)
+          }
+
+          if (job.state === "completed") {
+            if (job.result?.queued) {
+              showToast(
+                "O relatório ainda está sendo gerado na fila do Moodle. Tente novamente em alguns instantes.",
+                "warning",
+                "Relatório em geração no Moodle"
+              )
+            } else {
+              showToast(
+                "Os dados de progresso e notas foram atualizados com sucesso no Nexus.",
+                "success",
+                "Dados atualizados"
+              )
+            }
+            startTransition(() => {
+              router.refresh()
+              setJustRefreshed(true)
+              setTimeout(() => {
+                if (mountedRef.current) setJustRefreshed(false)
+              }, 3000)
+            })
+            return
+          }
+
+          if (job.state === "failed") {
+            showToast(
+              job.failedReason || "Falha ao processar atualização dos dados no AVA.",
+              "error",
+              "Erro na atualização do AVA"
+            )
+            return
+          }
+        }
+
+        showToast(
+          "A atualização continua em processamento em segundo plano. Recarregue a página em instantes.",
+          "info",
+          "Atualização em andamento"
+        )
+        return
+      }
+
+      showToast(
+        "Os dados mais recentes do AVA foram sincronizados com sucesso.",
+        "success",
+        "Dados atualizados"
+      )
       startTransition(() => {
         router.refresh()
         setJustRefreshed(true)
-        setTimeout(() => setJustRefreshed(false), 3000)
+        setTimeout(() => {
+          if (mountedRef.current) setJustRefreshed(false)
+        }, 3000)
       })
+    } catch (error) {
+      console.error("Erro ao atualizar dados do AVA:", error)
+      showToast(
+        "Erro ao buscar os dados mais recentes no AVA.",
+        "error",
+        "Erro na atualização do AVA"
+      )
+    } finally {
+      if (mountedRef.current) {
+        setIsFetchingAva(false)
+        setRefreshProgress(null)
+        setRefreshStep(null)
+      }
     }
   }
 
@@ -75,7 +177,11 @@ export function ConsolidatedActions({
         sourceInstitution: institution,
       })
       if (!rawData || rawData.length === 0) {
-        alert("Nenhum dado encontrado para exportação.")
+        showToast(
+          "Nenhum dado encontrado para exportação com os filtros atuais.",
+          "warning",
+          "Exportação vazia"
+        )
         return
       }
 
@@ -119,7 +225,11 @@ export function ConsolidatedActions({
       URL.revokeObjectURL(url)
     } catch (error) {
       console.error("Erro ao exportar:", error)
-      alert("Ocorreu um erro ao gerar o arquivo consolidado.")
+      showToast(
+        "Ocorreu um erro ao gerar o arquivo consolidado.",
+        "error",
+        "Erro na exportação"
+      )
     } finally {
       setIsExporting(false)
     }
@@ -153,7 +263,10 @@ export function ConsolidatedActions({
           size="sm" 
           onClick={handleRefreshData} 
           disabled={isBusy}
-          title="Busca os dados mais recentes já disponíveis no AVA (sem disparar nova geração no Moodle)"
+          title={
+            refreshStep ||
+            "Busca os dados mais recentes já disponíveis no AVA (sem disparar nova geração no Moodle)"
+          }
           className="text-navy border-navy/20 hover:bg-navy/5 font-semibold text-xs h-10 px-3 rounded-lg"
         >
           {justRefreshed ? (
@@ -164,7 +277,11 @@ export function ConsolidatedActions({
           ) : (
             <>
               <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isBusy ? "animate-spin" : ""}`} />
-              {isBusy ? "Atualizando..." : "Atualizar Dados"}
+              {isBusy
+                ? refreshProgress !== null
+                  ? `Atualizando... ${refreshProgress}%`
+                  : "Atualizando..."
+                : "Atualizar Dados"}
             </>
           )}
         </Button>
