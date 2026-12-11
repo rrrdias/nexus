@@ -36,6 +36,8 @@ export function ConsolidatedFilters({
     enrolment_status: searchParams.get("enrolment_status") || "",
     lastaccess: searchParams.get("lastaccess") || "",
     progresso_fase1: searchParams.get("progresso_fase1") || "",
+    progresso_fase2: searchParams.get("progresso_fase2") || "",
+    progresso_fase3: searchParams.get("progresso_fase3") || "",
     tipo_turma: searchParams.get("tipo_turma") || "",
     unidades_tematicas: searchParams.get("unidades_tematicas") || "",
   })
@@ -75,6 +77,12 @@ export function ConsolidatedFilters({
     if (filters.progresso_fase1) params.set("progresso_fase1", filters.progresso_fase1)
     else params.delete("progresso_fase1")
 
+    if (filters.progresso_fase2) params.set("progresso_fase2", filters.progresso_fase2)
+    else params.delete("progresso_fase2")
+
+    if (filters.progresso_fase3) params.set("progresso_fase3", filters.progresso_fase3)
+    else params.delete("progresso_fase3")
+
     if (isEad && filters.tipo_turma) params.set("tipo_turma", filters.tipo_turma)
     else params.delete("tipo_turma")
 
@@ -97,6 +105,8 @@ export function ConsolidatedFilters({
       enrolment_status: "",
       lastaccess: "",
       progresso_fase1: "",
+      progresso_fase2: "",
+      progresso_fase3: "",
       tipo_turma: "",
       unidades_tematicas: "",
     })
@@ -112,6 +122,8 @@ export function ConsolidatedFilters({
     filters.enrolment_status,
     filters.lastaccess,
     filters.progresso_fase1,
+    filters.progresso_fase2,
+    filters.progresso_fase3,
     isEad ? filters.tipo_turma : "",
     isEad ? filters.unidades_tematicas : "",
     filters.periodo && filters.periodo !== DEFAULT_PERIOD ? filters.periodo : null,
@@ -276,6 +288,34 @@ export function ConsolidatedFilters({
                   <option value="">Todos</option>
                   <option value="abaixo_100">Abaixo de 100% (&lt; 100%)</option>
                   <option value="zero">Zerado (0%)</option>
+                  <option value="concluido">Concluído (100%)</option>
+                </select>
+              </div>
+
+              {/* Progresso na Fase 02 */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Progresso na Fase 02</label>
+                <select
+                  value={filters.progresso_fase2}
+                  onChange={(e) => setFilters(prev => ({ ...prev, progresso_fase2: e.target.value }))}
+                  className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
+                >
+                  <option value="">Todos</option>
+                  <option value="abaixo_88">Abaixo de 88% (&lt; 88%)</option>
+                  <option value="concluido">88% ou mais (&ge; 88%)</option>
+                </select>
+              </div>
+
+              {/* Progresso na Fase 03 */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Progresso na Fase 03</label>
+                <select
+                  value={filters.progresso_fase3}
+                  onChange={(e) => setFilters(prev => ({ ...prev, progresso_fase3: e.target.value }))}
+                  className="w-full text-xs rounded-lg border border-gray-2 bg-gray-50 p-2 text-gray-8 focus:outline-none focus:border-green-brand"
+                >
+                  <option value="">Todos</option>
+                  <option value="abaixo_100">Abaixo de 100% (&lt; 100%)</option>
                   <option value="concluido">Concluído (100%)</option>
                 </select>
               </div>

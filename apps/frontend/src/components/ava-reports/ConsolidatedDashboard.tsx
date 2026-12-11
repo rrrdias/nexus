@@ -163,8 +163,12 @@ export function ConsolidatedDashboard({ reportData, filters, institution = "ead"
     no_access_count = 0,
     fase1_alunos_abaixo_100 = 0,
     fase1_alunos_zero = 0,
+    fase2_alunos_abaixo_88 = 0,
+    fase3_alunos_abaixo_100 = 0,
     fase1_matriculas_abaixo_100 = 0,
     fase1_matriculas_zero = 0,
+    fase2_matriculas_abaixo_88 = 0,
+    fase3_matriculas_abaixo_100 = 0,
     total_alunos_unicos = 0,
     total_disciplinas = 0,
     unique_periodos = [DEFAULT_PERIOD, "2026-1", "2025-2"],
@@ -188,8 +192,12 @@ export function ConsolidatedDashboard({ reportData, filters, institution = "ead"
   const percentWithAccess = total_records > 0 ? Math.max(0, 100 - Number(percentNoAccess)).toFixed(1) : "100"
   const percentAlunosFase1Abaixo100 = total_alunos_unicos > 0 ? Math.round((fase1_alunos_abaixo_100 / total_alunos_unicos) * 100) : 0
   const percentAlunosFase1Zero = total_alunos_unicos > 0 ? Math.round((fase1_alunos_zero / total_alunos_unicos) * 100) : 0
+  const percentAlunosFase2Abaixo88 = total_alunos_unicos > 0 ? Math.round((fase2_alunos_abaixo_88 / total_alunos_unicos) * 100) : 0
+  const percentAlunosFase3Abaixo100 = total_alunos_unicos > 0 ? Math.round((fase3_alunos_abaixo_100 / total_alunos_unicos) * 100) : 0
   const percentMatFase1Abaixo100 = total_records > 0 ? Math.round((fase1_matriculas_abaixo_100 / total_records) * 100) : 0
   const percentMatFase1Zero = total_records > 0 ? Math.round((fase1_matriculas_zero / total_records) * 100) : 0
+  const percentMatFase2Abaixo88 = total_records > 0 ? Math.round((fase2_matriculas_abaixo_88 / total_records) * 100) : 0
+  const percentMatFase3Abaixo100 = total_records > 0 ? Math.round((fase3_matriculas_abaixo_100 / total_records) * 100) : 0
 
   // Status de notas
   const getGradeStatus = (val: number): 'success' | 'warning' | 'danger' => {
@@ -406,7 +414,7 @@ export function ConsolidatedDashboard({ reportData, filters, institution = "ead"
 
       </div>
 
-      {/* Contadores de Engajamento na Fase 01 */}
+      {/* Contadores de Engajamento por Fase */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card className="border-l-4 border-amber-500 shadow-sm hover:shadow-md transition-shadow">
           <CardContent className="p-4 flex items-center justify-between gap-4">
@@ -467,6 +475,70 @@ export function ConsolidatedDashboard({ reportData, filters, institution = "ead"
               </div>
               <div className="inline-block mt-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[10px] font-bold text-rose-700 font-mono">
                 {fase1_matriculas_zero.toLocaleString('pt-BR')} matrículas ({percentMatFase1Zero}%)
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-orange-500 shadow-sm hover:shadow-md transition-shadow">
+          <CardContent className="p-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-orange-600" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider block">
+                  Fase 02 • Abaixo de 88%
+                </span>
+                <p className="text-sm font-extrabold text-navy leading-tight mt-0.5">
+                  Alunos Abaixo de 88% na Fase 02
+                </p>
+                <p className="text-[11px] text-[#5F6775] mt-0.5">
+                  Estudantes com progresso inferior a 88% na 2ª etapa
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-xl font-black text-orange-700 font-mono leading-none">
+                {fase2_alunos_abaixo_88.toLocaleString('pt-BR')} alunos
+              </div>
+              <div className="text-[10px] font-semibold text-[#5F6775] mt-1 font-mono">
+                {percentAlunosFase2Abaixo88}% dos alunos
+              </div>
+              <div className="inline-block mt-1 px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-[10px] font-bold text-orange-800 font-mono">
+                {fase2_matriculas_abaixo_88.toLocaleString('pt-BR')} matrículas ({percentMatFase2Abaixo88}%)
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-indigo-500 shadow-sm hover:shadow-md transition-shadow">
+          <CardContent className="p-4 flex items-center justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5 text-indigo-600" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider block">
+                  Fase 03 • Abaixo de 100%
+                </span>
+                <p className="text-sm font-extrabold text-navy leading-tight mt-0.5">
+                  Alunos Abaixo de 100% na Fase 03
+                </p>
+                <p className="text-[11px] text-[#5F6775] mt-0.5">
+                  Estudantes com atividades pendentes de conclusão na 3ª etapa
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-xl font-black text-indigo-700 font-mono leading-none">
+                {fase3_alunos_abaixo_100.toLocaleString('pt-BR')} alunos
+              </div>
+              <div className="text-[10px] font-semibold text-[#5F6775] mt-1 font-mono">
+                {percentAlunosFase3Abaixo100}% dos alunos
+              </div>
+              <div className="inline-block mt-1 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-800 font-mono">
+                {fase3_matriculas_abaixo_100.toLocaleString('pt-BR')} matrículas ({percentMatFase3Abaixo100}%)
               </div>
             </div>
           </CardContent>

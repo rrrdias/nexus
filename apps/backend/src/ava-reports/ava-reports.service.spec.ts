@@ -52,8 +52,12 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
         noAccessCount: 10,
         fase1Below100Students: 64,
         fase1ZeroStudents: 21,
+        fase2Below88Students: 53,
+        fase3Below100Students: 91,
         fase1Below100Count: 82,
         fase1ZeroCount: 28,
+        fase2Below88Count: 70,
+        fase3Below100Count: 112,
         lastSync: new Date('2026-08-25T10:00:00Z'),
       },
     ];
@@ -82,8 +86,12 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
     expect(stats.noAccessCount).toBe(10);
     expect(stats.fase1Below100Students).toBe(64);
     expect(stats.fase1ZeroStudents).toBe(21);
+    expect(stats.fase2Below88Students).toBe(53);
+    expect(stats.fase3Below100Students).toBe(91);
     expect(stats.fase1Below100Count).toBe(82);
     expect(stats.fase1ZeroCount).toBe(28);
+    expect(stats.fase2Below88Count).toBe(70);
+    expect(stats.fase3Below100Count).toBe(112);
     expect(stats.institutionsStats.find((i) => i.id === 'ead')?.status).toBe(
       'success',
     );
@@ -94,6 +102,13 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
     expect(
       stats.institutionsStats.find((i) => i.id === 'ead')?.fase1ZeroStudents,
     ).toBe(21);
+    expect(
+      stats.institutionsStats.find((i) => i.id === 'ead')?.fase2Below88Students,
+    ).toBe(53);
+    expect(
+      stats.institutionsStats.find((i) => i.id === 'ead')
+        ?.fase3Below100Students,
+    ).toBe(91);
   });
 
   it('should paginate getProgressData directly in SQL with LIMIT and OFFSET', async () => {
@@ -165,8 +180,12 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
         noAccessCount: 5,
         fase1Below100Students: 380,
         fase1ZeroStudents: 115,
+        fase2Below88Students: 295,
+        fase3Below100Students: 640,
         fase1Below100Records: 420,
         fase1ZeroRecords: 130,
+        fase2Below88Records: 340,
+        fase3Below100Records: 710,
         uniqueStudents: 1100,
         uniqueDisciplines: 25,
       },
@@ -192,8 +211,12 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
     expect(result.average_grade).toBe(81);
     expect(result.fase1_alunos_abaixo_100).toBe(380);
     expect(result.fase1_alunos_zero).toBe(115);
+    expect(result.fase2_alunos_abaixo_88).toBe(295);
+    expect(result.fase3_alunos_abaixo_100).toBe(640);
     expect(result.fase1_matriculas_abaixo_100).toBe(420);
     expect(result.fase1_matriculas_zero).toBe(130);
+    expect(result.fase2_matriculas_abaixo_88).toBe(340);
+    expect(result.fase3_matriculas_abaixo_100).toBe(710);
   });
 
   it('should resolve EaD tipoTurma and count distinct Unidades Tematicas accurately', () => {

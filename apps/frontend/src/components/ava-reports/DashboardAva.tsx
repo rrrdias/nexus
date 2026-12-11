@@ -106,8 +106,8 @@ export function DashboardAva({ data, session, greeting }: { data: any, session: 
         ))}
       </div>
 
-      {/* Resumo de Engajamento na Fase 01 (Global AVA) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Resumo de Engajamento por Fase (Global AVA) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="border-l-4 border-amber-500 shadow-sm hover:shadow-md transition-shadow select-none">
           <CardContent className="p-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
@@ -159,6 +159,58 @@ export function DashboardAva({ data, session, greeting }: { data: any, session: 
             </div>
           </CardContent>
         </Card>
+
+        <Card className="border-l-4 border-orange-500 shadow-sm hover:shadow-md transition-shadow select-none">
+          <CardContent className="p-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-orange-600" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider block">
+                  Fase 02 • Abaixo de 88%
+                </span>
+                <p className="text-sm font-extrabold text-navy leading-tight mt-0.5">
+                  Alunos Abaixo de 88% na Fase 02
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-xl font-black text-orange-700 font-mono leading-none">
+                {(data.fase2Below88Students ?? 0).toLocaleString('pt-BR')} alunos
+              </div>
+              <span className="text-[10px] font-semibold text-[#5F6775] font-mono">
+                Total das 5 unidades
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-indigo-500 shadow-sm hover:shadow-md transition-shadow select-none">
+          <CardContent className="p-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5 text-indigo-600" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider block">
+                  Fase 03 • Abaixo de 100%
+                </span>
+                <p className="text-sm font-extrabold text-navy leading-tight mt-0.5">
+                  Alunos Abaixo de 100% na Fase 03
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-xl font-black text-indigo-700 font-mono leading-none">
+                {(data.fase3Below100Students ?? 0).toLocaleString('pt-BR')} alunos
+              </div>
+              <span className="text-[10px] font-semibold text-[#5F6775] font-mono">
+                Total das 5 unidades
+              </span>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Grid Central de Ações & Saúde dos Sistemas */}
@@ -203,6 +255,12 @@ export function DashboardAva({ data, session, greeting }: { data: any, session: 
                         </span>
                         <span className="bg-rose-50 text-rose-700 px-2 py-0.5 rounded border border-rose-200 font-mono">
                           Fase 1 = 0%: {(inst.fase1ZeroStudents ?? 0).toLocaleString('pt-BR')} alunos
+                        </span>
+                        <span className="bg-orange-50 text-orange-800 px-2 py-0.5 rounded border border-orange-200 font-mono">
+                          Fase 2 &lt; 88%: {(inst.fase2Below88Students ?? 0).toLocaleString('pt-BR')} alunos
+                        </span>
+                        <span className="bg-indigo-50 text-indigo-800 px-2 py-0.5 rounded border border-indigo-200 font-mono">
+                          Fase 3 &lt; 100%: {(inst.fase3Below100Students ?? 0).toLocaleString('pt-BR')} alunos
                         </span>
                       </div>
                     </div>
@@ -301,9 +359,17 @@ export function DashboardAva({ data, session, greeting }: { data: any, session: 
             </div>
 
             <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 text-center">
-              <span className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider block">Último Processamento Global</span>
+              <span className="text-[10px] font-bold text-[#5F6775] uppercase tracking-wider block">Último Processamento Global</span>
               <span className="inline-flex items-center gap-1.5 mt-2 text-xs font-black text-[#27AE60]">
-                <Clock className="w-3.5 h-3.5" /> Concluído há 10 min
+                <Clock className="w-3.5 h-3.5" />{" "}
+                {(() => {
+                  const latestSync = (data?.institutionsStats || [])
+                    .map((inst: any) => inst?.lastSync)
+                    .filter(Boolean)
+                    .sort()
+                    .pop()
+                  return latestSync ? formatSyncTime(latestSync) : "Aguardando sincronização"
+                })()}
               </span>
             </div>
           </CardContent>
