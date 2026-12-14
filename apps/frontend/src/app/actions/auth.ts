@@ -11,8 +11,9 @@ export async function logoutAction() {
 
   if (session?.user?.authProvider === "authentik" && authentik.enabled) {
     await signOut({ redirect: false })
-    const isAuthentikPath = authentik.issuer.includes("/application/o/")
-    redirect(isAuthentikPath ? `${authentik.issuer}end-session/` : `${authentik.issuer}logout`)
+    const baseIssuer = authentik.issuer.replace(/\/+$/, "")
+    const isAuthentikPath = baseIssuer.includes("/application/o/")
+    redirect(isAuthentikPath ? `${baseIssuer}/end-session/` : `${baseIssuer}/logout`)
   }
 
   await signOut({ redirectTo: "/nexus/login" })

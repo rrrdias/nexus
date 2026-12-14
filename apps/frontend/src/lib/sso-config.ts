@@ -8,7 +8,10 @@ export interface AuthentikConfig {
 export function normalizeIssuerUrl(raw?: string | null): string {
   const clean = (raw || "").trim()
   if (!clean) return ""
-  return clean.endsWith("/") ? clean : `${clean}/`
+  if (clean.includes("/application/o/")) {
+    return clean.endsWith("/") ? clean : `${clean}/`
+  }
+  return clean.replace(/\/+$/, "")
 }
 
 export function getAuthentikConfig(): AuthentikConfig {
