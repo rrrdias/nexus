@@ -7,6 +7,8 @@ declare module "next-auth" {
     groups?: string[]
     accessToken?: string
     isDisabled?: boolean
+    authProvider?: "local" | "authentik"
+    ssoSessionId?: string
   }
 
   interface Session {
@@ -19,6 +21,8 @@ declare module "next-auth" {
       groups?: string[]
       accessToken?: string
       isDisabled?: boolean
+      authProvider?: "local" | "authentik"
+      ssoSessionId?: string
     } & DefaultSession["user"]
   }
 }
@@ -30,5 +34,8 @@ declare module "next-auth/jwt" {
     accessToken?: string
     accessTokenExpiresAt?: number
     isDisabled?: boolean
+    authProvider?: "local" | "authentik"
+    ssoSessionId?: string
+    ssoCheckedAt?: number
   }
 }

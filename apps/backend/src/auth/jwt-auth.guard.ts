@@ -13,6 +13,7 @@ import { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { users, userGroups, groups } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import { IS_PUBLIC_KEY } from './public.decorator';
+import { isSsoSessionRevoked } from './sso-revocation.util';
 
 interface UserStateCacheEntry {
   isActive: boolean;
@@ -66,6 +67,13 @@ export class JwtAuthGuard implements CanActivate {
       });
 
       const userId = payload.sub;
+      if (
+        payload.sid &&
+        (await isSsoSessionRevoked(this.db, payload.sid, userId, payload.iat))
+      ) {
+        throw new UnauthorizedException('Sessão SSO encerrada.');
+      }
+
       let isActive = false;
       let isSuperAdmin = false;
       const now = Date.now();
@@ -120,6 +128,8 @@ export class JwtAuthGuard implements CanActivate {
         email: payload.email,
         isSuperAdmin,
         isDisabled: !isActive,
+        sid: payload.sid,
+        authProvider: payload.authProvider,
       };
     } catch {
       throw new UnauthorizedException();

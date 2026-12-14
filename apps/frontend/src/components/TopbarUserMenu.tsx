@@ -2,15 +2,16 @@
 
 import { useState, useRef, useEffect } from "react"
 import { logoutAction } from "@/app/actions/auth"
-import { LogOut, ShieldCheck, ChevronDown, User, Mail } from "lucide-react"
+import { LogOut, ShieldCheck, ChevronDown, LayoutGrid } from "lucide-react"
 
 interface TopbarUserMenuProps {
   session: any
   initials: string
   userGroup: string
+  ssoPortalUrl?: string | null
 }
 
-export function TopbarUserMenu({ session, initials, userGroup }: TopbarUserMenuProps) {
+export function TopbarUserMenu({ session, initials, userGroup, ssoPortalUrl }: TopbarUserMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -111,6 +112,17 @@ export function TopbarUserMenu({ session, initials, userGroup }: TopbarUserMenuP
           </div>
 
           <div className="my-1.5 border-t border-slate-100" />
+
+          {ssoPortalUrl && (
+            <a
+              href={ssoPortalUrl}
+              onClick={() => setIsOpen(false)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-navy hover:bg-slate-100 rounded-xl transition-colors"
+            >
+              <LayoutGrid className="w-4 h-4 text-[#5E35B1]" />
+              <span>Portal de Sistemas</span>
+            </a>
+          )}
 
           {/* Botão Sair */}
           <button

@@ -68,6 +68,9 @@ services:
       NEXUS_FASE2_END: 2026-11-01
       NEXUS_FASE3_START: 2026-11-02
       NEXUS_FASE3_END: 2026-12-19
+      AUTH_AUTHENTIK_INTERNAL_URL: http://host.docker.internal:9000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     command: sh -c "cd apps/backend && (printf 'no\n' | npx drizzle-kit push || true) && node dist/main.js"
 
 
@@ -104,7 +107,15 @@ services:
       NEXT_PUBLIC_NEXUS_FASE3_END: 2026-12-19
       AUTH_SECRET: minha-super-secret-1234567890
       AUTH_TRUST_HOST: "true"
-      AUTH_URL: http://localhost:3002/api/auth
+      AUTH_URL: http://localhost:3002/nexus/api/auth
+      AUTH_AUTHENTIK_ID: ${AUTH_AUTHENTIK_ID:-nexushub-client}
+      AUTH_AUTHENTIK_SECRET: ${AUTH_AUTHENTIK_SECRET:-nexushub-dev-secret-change-me}
+      AUTH_AUTHENTIK_ISSUER: ${AUTH_AUTHENTIK_ISSUER:-http://localhost:9000}
+      AUTH_AUTHENTIK_INTERNAL_URL: http://host.docker.internal:9000
+      AUTH_SSO_AUTO_REDIRECT: ${AUTH_SSO_AUTO_REDIRECT:-true}
+      NEXT_PUBLIC_SSO_PORTAL_URL: ${NEXT_PUBLIC_SSO_PORTAL_URL:-http://localhost:9000/portal}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
 volumes:
   nexus_core_db:

@@ -2,8 +2,10 @@ import { auth } from "@/auth"
 import { TopbarBreadcrumbs } from "./TopbarBreadcrumbs"
 import { TopbarUserMenu } from "./TopbarUserMenu"
 import { MobileMenuButton } from "./MobileMenuButton"
+import { getSsoPortalUrl } from "@/lib/sso-config"
 
 export async function Topbar() {
+  const ssoPortalUrl = getSsoPortalUrl()
   let session: any = null
   try {
     session = await auth()
@@ -47,7 +49,8 @@ export async function Topbar() {
           <TopbarUserMenu 
             session={safeSession} 
             initials={initials || "NX"} 
-            userGroup={userGroup} 
+            userGroup={userGroup}
+            ssoPortalUrl={ssoPortalUrl}
           />
         )}
       </div>

@@ -1,6 +1,7 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import * as passwordUtil from '../users/password.util';
+import * as oidcJwksUtil from './oidc-jwks.util';
 
 describe('AuthService (RBAC and Login Test)', () => {
   let service: AuthService;
@@ -151,5 +152,152 @@ describe('AuthService (RBAC and Login Test)', () => {
     await expect(service.refreshToken('missing')).rejects.toThrow(
       UnauthorizedException,
     );
+  });
+
+  it('should REJECT password login for SSO-only accounts without local password', async () => {
+    db.limit.mockResolvedValueOnce([
+      {
+        id: 'u-sso-1',
+        name: 'SSO User',
+        email: 'sso@aee.edu.br',
+        password: null,
+        authProvider: 'authentik',
+        isActive: true,
+      },
+    ]);
+
+    await expect(service.login('sso@aee.edu.br', 'qualquer')).rejects.toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  describe('loginWithAuthentik', () => {
+    beforeEach(() => {
+      process.env.AUTH_AUTHENTIK_ISSUER =
+        'http://localhost:9000/application/o/nexus/';
+      process.env.AUTH_AUTHENTIK_ID = 'nexus-client-id';
+    });
+
+    it('should link existing active user, sync matching Authentik groups additively, and return JWT', async () => {
+      jest.spyOn(oidcJwksUtil, 'verifyOidcIdToken').mockResolvedValue({
+        sub: 'ak-sub-1',
+        iss: 'http://localhost:9000/application/o/nexus/',
+        aud: 'nexus-client-id',
+        exp: Math.floor(Date.now() / 1000) + 300,
+        email: 'tutor@aee.edu.br',
+        name: 'Tutor Silva',
+        preferred_username: 'tutor.silva',
+        groups: ['Nexus - Tutoria'],
+      });
+
+      // 1) select candidates -> limit()
+      db.limit.mockResolvedValueOnce([
+        {
+          id: 'u-existing',
+          name: 'Tutor Silva',
+          email: 'tutor@aee.edu.br',
+          image: null,
+          password: null,
+          externalId: null,
+          authProvider: 'local',
+          isActive: true,
+          userid: 'tutor.silva',
+        },
+      ]);
+
+      // 2) update().set().where() -> resolve
+      // 3) select().from(groups) -> resolve when awaiting from(groups)
+      // 4) select().from(userGroups).innerJoin().where() -> resolve
+      db.from
+        .mockReturnValueOnce(db) // candidates
+        .mockResolvedValueOnce([
+          { id: 'grp-tutoria', name: 'Tutoria' },
+          { id: 'grp-admin', name: 'Super Admin' },
+        ]) // allNexusGroups
+        .mockReturnValueOnce(db); // adminGroups
+
+      db.where
+        .mockReturnValueOnce(db) // candidates where (chains to limit)
+        .mockResolvedValueOnce([]) // update user where
+        .mockResolvedValueOnce([
+          {
+            user_group: { userId: 'u-existing', groupId: 'grp-tutoria' },
+            group: { id: 'grp-tutoria', name: 'Tutoria' },
+          },
+        ]);
+
+      const res = await service.loginWithAuthentik('valid.id.token');
+
+      expect(res.access_token).toBe('signed.jwt.token');
+      expect(res.user).toMatchObject({
+        id: 'u-existing',
+        email: 'tutor@aee.edu.br',
+        isSuperAdmin: false,
+        groups: ['Tutoria'],
+        authProvider: 'authentik',
+      });
+      expect(db.insert).toHaveBeenCalled();
+      expect(db.onConflictDoNothing).toHaveBeenCalled();
+    });
+
+    it('should provision a new user via JIT when not found in Nexus database', async () => {
+      jest.spyOn(oidcJwksUtil, 'verifyOidcIdToken').mockResolvedValue({
+        sub: 'ak-sub-new',
+        iss: 'http://localhost:9000/application/o/nexus/',
+        aud: 'nexus-client-id',
+        exp: Math.floor(Date.now() / 1000) + 300,
+        email: 'novo.usuario@aee.edu.br',
+        name: 'Novo Usuário',
+        preferred_username: 'novo.usuario',
+      });
+
+      // 1) select candidates -> []
+      // 2) select existing userid -> []
+      db.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      db.values.mockResolvedValueOnce([]); // insert user
+      db.where
+        .mockReturnValueOnce(db) // candidates
+        .mockReturnValueOnce(db) // existing userid
+        .mockResolvedValueOnce([]); // adminGroups
+
+      const res = await service.loginWithAuthentik('valid.id.token');
+
+      expect(res.access_token).toBe('signed.jwt.token');
+      expect(res.user.email).toBe('novo.usuario@aee.edu.br');
+      expect(res.user.authProvider).toBe('authentik');
+      expect(res.user.groups).toEqual([]);
+      expect(db.values).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'novo.usuario@aee.edu.br',
+          externalId: 'ak-sub-new',
+          authProvider: 'authentik',
+          password: null,
+          isActive: true,
+        }),
+      );
+    });
+
+    it('should reject inactive users during Authentik SSO login', async () => {
+      jest.spyOn(oidcJwksUtil, 'verifyOidcIdToken').mockResolvedValue({
+        sub: 'ak-sub-inactive',
+        iss: 'http://localhost:9000/application/o/nexus/',
+        aud: 'nexus-client-id',
+        exp: Math.floor(Date.now() / 1000) + 300,
+        email: 'inativo@aee.edu.br',
+      });
+
+      db.limit.mockResolvedValueOnce([
+        {
+          id: 'u-inactive',
+          name: 'Inativo',
+          email: 'inativo@aee.edu.br',
+          isActive: false,
+        },
+      ]);
+
+      await expect(
+        service.loginWithAuthentik('valid.id.token'),
+      ).rejects.toThrow(UnauthorizedException);
+    });
   });
 });

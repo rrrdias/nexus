@@ -46,7 +46,8 @@ export default async function RootLayout({
 }>) {
   let session = null
   try {
-    session = await auth()
+    const rawSession = await auth()
+    session = rawSession?.user && !rawSession.user.isDisabled ? rawSession : null
   } catch (err) {
     console.error("[RootLayout] Erro ao recuperar sessão:", err)
   }

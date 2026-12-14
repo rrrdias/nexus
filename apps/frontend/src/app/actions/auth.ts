@@ -1,9 +1,20 @@
 "use server"
 
-import { signOut } from "@/auth"
+import { auth, signOut } from "@/auth"
+import { getAuthentikConfig } from "@/lib/sso-config"
 import { headers } from "next/headers"
+import { redirect } from "next/navigation"
 
 export async function logoutAction() {
+  const session = await auth()
+  const authentik = getAuthentikConfig()
+
+  if (session?.user?.authProvider === "authentik" && authentik.enabled) {
+    await signOut({ redirect: false })
+    const isAuthentikPath = authentik.issuer.includes("/application/o/")
+    redirect(isAuthentikPath ? `${authentik.issuer}end-session/` : `${authentik.issuer}logout`)
+  }
+
   await signOut({ redirectTo: "/nexus/login" })
 }
 

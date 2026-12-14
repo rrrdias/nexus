@@ -1,6 +1,24 @@
 import type { NextConfig } from "next";
 import path from "path";
 
+const ssoOrigins = Array.from(
+  new Set(
+    [
+      process.env.AUTH_AUTHENTIK_ISSUER,
+      process.env.NEXT_PUBLIC_SSO_PORTAL_URL,
+    ]
+      .filter((val): val is string => Boolean(val && val.trim()))
+      .flatMap((val) => {
+        try {
+          return [new URL(val.trim()).origin];
+        } catch {
+          return [];
+        }
+      }),
+  ),
+);
+const formActionDirective = ["'self'", ...ssoOrigins].join(" ");
+
 const nextConfig: NextConfig = {
   output: process.env.BUILD_STANDALONE === "true" || process.env.DOCKER_BUILD === "true" ? "standalone" : undefined,
   outputFileTracingRoot: path.join(__dirname, "../../"),
@@ -27,7 +45,7 @@ const nextConfig: NextConfig = {
       },
       {
         key: "Content-Security-Policy",
-        value: "base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'",
+        value: `base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action ${formActionDirective}`,
       },
     ];
 

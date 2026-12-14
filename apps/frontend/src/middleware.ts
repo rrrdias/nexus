@@ -4,12 +4,67 @@ import {
   createStudentSessionToken,
   verifyStudentSessionToken,
 } from "@/lib/student-session"
+import { getAuthentikOrigin, isAuthentikEnabled } from "@/lib/sso-config"
+
+type AuthMiddlewareRequest = Parameters<Parameters<typeof auth>[0]>[0]
+
+function clearAuthCookies(req: AuthMiddlewareRequest, res: NextResponse) {
+  for (const cookie of req.cookies.getAll()) {
+    if (cookie.name.includes("session-token")) {
+      res.cookies.set(cookie.name, "", { maxAge: 0, path: "/" })
+    }
+  }
+}
+
+function isDocumentNavigation(req: AuthMiddlewareRequest): boolean {
+  if (req.headers.get("rsc") === "1") return false
+  if (req.headers.get("next-router-prefetch")) return false
+  const purpose = (
+    req.headers.get("purpose") ||
+    req.headers.get("sec-purpose") ||
+    ""
+  ).toLowerCase()
+  if (purpose.includes("prefetch")) return false
+  const secFetchDest = req.headers.get("sec-fetch-dest")
+  if (secFetchDest && secFetchDest !== "document") return false
+  const secFetchMode = req.headers.get("sec-fetch-mode")
+  if (secFetchMode && secFetchMode !== "navigate") return false
+  return true
+}
+
+function shouldAutoSso(req: AuthMiddlewareRequest): boolean {
+  if (!isAuthentikEnabled()) return false
+  if (!isDocumentNavigation(req)) return false
+  const authentikOrigin = getAuthentikOrigin()
+  const referer = req.headers.get('referer') || ''
+  const cameFromAuthentik =
+    Boolean(authentikOrigin) && referer.startsWith(authentikOrigin!)
+  return (
+    process.env.AUTH_SSO_AUTO_REDIRECT === 'true' ||
+    req.nextUrl.searchParams.get('sso') === '1' ||
+    cameFromAuthentik
+  )
+}
+
+function buildSsoRedirectUrl(req: AuthMiddlewareRequest, pathname: string): URL {
+  const ssoUrl = new URL('/nexus/sso', req.url)
+  const targetPath = pathname.startsWith('/nexus')
+    ? `${pathname}${req.nextUrl.search}`
+    : `/nexus${pathname === '/' ? '' : pathname}${req.nextUrl.search}`
+  ssoUrl.searchParams.set('callbackUrl', targetPath)
+  return ssoUrl
+}
 
 export default auth(async (req) => {
   const isLoggedIn = !!req.auth
   const pathname = req.nextUrl.pathname
 
   const isOnApiAuth = pathname.includes('/api/auth')
+  const isOnSso =
+    pathname === '/sso' ||
+    pathname === '/nexus/sso' ||
+    pathname.startsWith('/sso/') ||
+    pathname.startsWith('/nexus/sso/')
   const isOnLogin = pathname === '/login' || pathname === '/nexus/login' || pathname.endsWith('/login')
   const isAgendamentoRoute =
     pathname === '/agendamento' ||
@@ -32,7 +87,7 @@ export default auth(async (req) => {
     return
   }
 
-  if (isOnApiAuth) return
+  if (isOnApiAuth || isOnSso) return
 
   // Tratamento da rota pública de agendamento de provas com sessão segura HMAC de 30 minutos
   if (isPublicRoute) {
@@ -69,10 +124,29 @@ export default auth(async (req) => {
     return
   }
 
-  // Não autenticado tentando acessar rota protegida -> redireciona para /nexus/login
+  // Não autenticado tentando acessar rota protegida -> redireciona direto ao SSO quando aplicável ou para /nexus/login
   if (!isLoggedIn && !isOnLogin) {
+    if (shouldAutoSso(req)) {
+      return NextResponse.redirect(buildSsoRedirectUrl(req, pathname))
+    }
+
     const loginUrl = new URL('/nexus/login', req.url)
     return NextResponse.redirect(loginUrl)
+  }
+
+  // Usuário desativado ou sessão encerrada no Portal Único -> limpa sessão local imediatamente
+  if (isLoggedIn && req.auth?.user?.isDisabled) {
+    if (isOnLogin) {
+      const res = NextResponse.next()
+      clearAuthCookies(req, res)
+      return res
+    }
+    const targetUrl = shouldAutoSso(req)
+      ? buildSsoRedirectUrl(req, pathname)
+      : new URL('/nexus/login', req.url)
+    const res = NextResponse.redirect(targetUrl)
+    clearAuthCookies(req, res)
+    return res
   }
 
   // Já autenticado na tela de login -> manda para /nexus
@@ -80,14 +154,11 @@ export default auth(async (req) => {
     const homeUrl = new URL('/nexus', req.url)
     return NextResponse.redirect(homeUrl)
   }
-
-  // Usuário desativado -> força logout
-  if (isLoggedIn && req.auth?.user?.isDisabled) {
-    const signoutUrl = new URL('/nexus/api/auth/signout', req.url)
-    return NextResponse.redirect(signoutUrl)
-  }
 })
 
 export const config = {
-  matcher: ['/((?!api/auth|_next/static|_next/image|favicon.ico|favicon.svg|.*\\.svg$).*)'],
+  matcher: [
+    '/',
+    '/((?!api/auth|_next/static|_next/image|favicon.ico|favicon.svg|.*\\.svg$).*)',
+  ],
 }

@@ -12,6 +12,10 @@ describe('AuthController', () => {
         access_token: 'fake_jwt_token',
         user: { id: '1', name: 'Test User' },
       }),
+      loginWithAuthentik: jest.fn().mockResolvedValue({
+        access_token: 'fake_sso_jwt_token',
+        user: { id: '1', name: 'SSO User', authProvider: 'authentik' },
+      }),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -50,5 +54,17 @@ describe('AuthController', () => {
     });
     expect(authService.login).toHaveBeenCalledWith('admin', 'admin');
     expect(result.access_token).toBe('fake_jwt_token');
+  });
+
+  it('should call authService.loginWithAuthentik on ssoAuthentik', async () => {
+    const result = await controller.ssoAuthentik({
+      idToken: 'oidc.id.token',
+      accessToken: 'oidc.access.token',
+    });
+    expect(authService.loginWithAuthentik).toHaveBeenCalledWith(
+      'oidc.id.token',
+      'oidc.access.token',
+    );
+    expect(result.access_token).toBe('fake_sso_jwt_token');
   });
 });

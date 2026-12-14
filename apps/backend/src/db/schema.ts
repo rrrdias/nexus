@@ -23,6 +23,8 @@ export const users = pgTable(
     emailVerified: timestamp('emailVerified', { mode: 'date' }),
     image: text('image'),
     password: text('password'),
+    externalId: text('external_id').unique(),
+    authProvider: text('auth_provider').default('local'),
     isActive: boolean('isActive').default(true),
     userid: text('userid').unique(), // Ex: u2501234
     lastLoginAt: timestamp('lastLoginAt', { withTimezone: true, mode: 'date' }),

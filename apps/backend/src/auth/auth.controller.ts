@@ -12,6 +12,8 @@ import { Throttle } from '@nestjs/throttler';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { SsoAuthentikDto } from './dto/sso-authentik.dto';
+import { SsoBackchannelLogoutDto } from './dto/sso-backchannel-logout.dto';
 
 @Controller('api/auth')
 export class AuthController {
@@ -38,6 +40,55 @@ export class AuthController {
     return context
       ? this.authService.login(identifier, signInDto.password, context)
       : this.authService.login(identifier, signInDto.password);
+  }
+
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('sso/authentik')
+  ssoAuthentik(@Body() dto: SsoAuthentikDto, @Req() req: any = {}) {
+    const headers = req?.headers || {};
+    const forwarded = headers['x-forwarded-for'];
+    const ipAddress = (
+      typeof forwarded === 'string'
+        ? forwarded.split(',')[0].trim()
+        : req?.socket?.remoteAddress || req?.ip || ''
+    ).replace('::ffff:', '');
+    const userAgent = headers['user-agent']?.toString() || '';
+
+    const context =
+      ipAddress || userAgent ? { ipAddress, userAgent } : undefined;
+
+    return context
+      ? this.authService.loginWithAuthentik(
+          dto.idToken,
+          dto.accessToken,
+          context,
+        )
+      : this.authService.loginWithAuthentik(dto.idToken, dto.accessToken);
+  }
+
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('sso/backchannel-logout')
+  ssoBackchannelLogout(
+    @Body() dto: SsoBackchannelLogoutDto,
+    @Req() req: any = {},
+  ) {
+    const headers = req?.headers || {};
+    const forwarded = headers['x-forwarded-for'];
+    const ipAddress = (
+      typeof forwarded === 'string'
+        ? forwarded.split(',')[0].trim()
+        : req?.socket?.remoteAddress || req?.ip || ''
+    ).replace('::ffff:', '');
+    const userAgent = headers['user-agent']?.toString() || '';
+
+    return this.authService.handleBackchannelLogout(dto.logout_token, {
+      ipAddress,
+      userAgent,
+    });
   }
 
   @Throttle({ default: { limit: 5, ttl: 60000 } })
@@ -93,6 +144,9 @@ export class AuthController {
   @Post('refresh')
   refresh(@Req() req: any = {}) {
     const userId = req?.user?.id || req?.user?.sub || '';
-    return this.authService.refreshToken(userId);
+    return this.authService.refreshToken(userId, {
+      sid: req?.user?.sid,
+      authProvider: req?.user?.authProvider,
+    });
   }
 }

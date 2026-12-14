@@ -124,6 +124,10 @@ services:
       EMAIL_RETRY_DELAY_SECONDS: ${EMAIL_RETRY_DELAY_SECONDS:-5}
       OPERATION_OBSERVABILITY_ENABLED: ${OPERATION_OBSERVABILITY_ENABLED:-True}
       APP_URL: ${APP_URL:-}
+      # Sistemas TED Auth / OIDC SSO (opcional — deixe vazio para usar apenas login local)
+      AUTH_AUTHENTIK_ISSUER: ${AUTH_AUTHENTIK_ISSUER:-}
+      AUTH_AUTHENTIK_ID: ${AUTH_AUTHENTIK_ID:-}
+      AUTH_AUTHENTIK_INTERNAL_URL: ${AUTH_AUTHENTIK_INTERNAL_URL:-}
     command: sh -c "cd apps/backend && npx drizzle-kit push --force && node dist/main.js"
 
     networks:
@@ -145,6 +149,8 @@ services:
         NEXT_PUBLIC_NEXUS_FASE2_END: ${NEXT_PUBLIC_NEXUS_FASE2_END}
         NEXT_PUBLIC_NEXUS_FASE3_START: ${NEXT_PUBLIC_NEXUS_FASE3_START}
         NEXT_PUBLIC_NEXUS_FASE3_END: ${NEXT_PUBLIC_NEXUS_FASE3_END}
+        AUTH_AUTHENTIK_ISSUER: ${AUTH_AUTHENTIK_ISSUER:-}
+        NEXT_PUBLIC_SSO_PORTAL_URL: ${NEXT_PUBLIC_SSO_PORTAL_URL:-}
     container_name: nexus_core_frontend_prod
     restart: always
     depends_on:
@@ -167,6 +173,12 @@ services:
       AUTH_TRUST_HOST: "true"
       AUTH_URL: ${AUTH_URL}
       STUDENT_SESSION_SECRET: ${STUDENT_SESSION_SECRET:-${JWT_SECRET}}
+      AUTH_AUTHENTIK_ID: ${AUTH_AUTHENTIK_ID:-}
+      AUTH_AUTHENTIK_SECRET: ${AUTH_AUTHENTIK_SECRET:-}
+      AUTH_AUTHENTIK_ISSUER: ${AUTH_AUTHENTIK_ISSUER:-}
+      AUTH_AUTHENTIK_INTERNAL_URL: ${AUTH_AUTHENTIK_INTERNAL_URL:-}
+      AUTH_SSO_AUTO_REDIRECT: ${AUTH_SSO_AUTO_REDIRECT:-false}
+      NEXT_PUBLIC_SSO_PORTAL_URL: ${NEXT_PUBLIC_SSO_PORTAL_URL:-}
     networks:
       - nexus_network
       - nginx_network

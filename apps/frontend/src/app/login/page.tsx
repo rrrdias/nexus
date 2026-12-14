@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { signIn } from "@/auth"
+import { isAuthentikEnabled } from "@/lib/sso-config"
+import { ShieldCheck } from "lucide-react"
 import { AuthError } from "next-auth"
 import { redirect } from "next/navigation"
 import Link from "next/link"
@@ -11,11 +13,14 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string }>
 }) {
   const { error } = await searchParams
+  const authentikEnabled = isAuthentikEnabled()
 
   const errorMessage =
     error === "CredentialsSignin"
       ? "Usuário ou senha incorretos. Tente novamente."
-      : "Ocorreu um erro ao tentar acessar o sistema."
+      : error === "SsoAccessDenied" || error === "AccessDenied"
+        ? "Sua conta do Portal Único não possui acesso ativo ao Nexus."
+        : "Ocorreu um erro ao tentar acessar o sistema."
 
   return (
     <div className="min-h-screen w-full flex bg-white lg:bg-gray-1">
@@ -108,6 +113,32 @@ export default async function LoginPage({
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
               <span>{errorMessage}</span>
             </div>
+          )}
+
+          {/* Acesso via Portal Único (Authentik SSO - Modo Híbrido) */}
+          {authentikEnabled && (
+            <form
+              action={async () => {
+                "use server"
+                await signIn("authentik", { redirectTo: "/nexus" })
+              }}
+              className="space-y-4"
+            >
+              <Button
+                type="submit"
+                className="w-full h-12 rounded-xl bg-navy hover:bg-navy-light text-white font-bold text-sm transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2.5 cursor-pointer"
+              >
+                <ShieldCheck className="w-5 h-5 text-green-brand shrink-0" />
+                Entrar com Portal Único (SSO)
+              </Button>
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-gray-2" />
+                <span className="shrink mx-3 text-[11px] font-semibold uppercase tracking-wider text-gray-4">
+                  ou acesse com credenciais locais
+                </span>
+                <div className="flex-grow border-t border-gray-2" />
+              </div>
+            </form>
           )}
 
           {/* Formulário de Login */}

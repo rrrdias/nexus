@@ -22,6 +22,7 @@
     "db:migrate-tutoria-multitutor:prod": "node dist/db/migrate-tutoria-multitutor.js",
     "db:seed": "ts-node src/db/seed.ts",
     "db:reset": "ts-node src/db/reset.ts",
+    "sync:ted-auth": "tsx src/db/sync-ted-auth.ts",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",
