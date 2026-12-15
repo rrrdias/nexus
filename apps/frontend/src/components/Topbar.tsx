@@ -1,8 +1,10 @@
 import { auth } from "@/auth"
 import { TopbarBreadcrumbs } from "./TopbarBreadcrumbs"
+import { TopbarSystemTabs } from "./TopbarSystemTabs"
 import { TopbarUserMenu } from "./TopbarUserMenu"
 import { MobileMenuButton } from "./MobileMenuButton"
 import { getSsoPortalUrl } from "@/lib/sso-config"
+import { getAuthorizedTedApps } from "@/lib/ted-apps"
 
 export async function Topbar() {
   const ssoPortalUrl = getSsoPortalUrl()
@@ -37,6 +39,13 @@ export async function Topbar() {
       }
     : null
 
+  const tedApps = safeSession
+    ? await getAuthorizedTedApps({
+        email: session?.user?.email,
+        ssoSessionId: session?.user?.ssoSessionId,
+      })
+    : []
+
   return (
     <header className="h-16 shrink-0 bg-white border-b border-slate-200/80 flex items-center justify-between px-4 md:px-6 shadow-2xs select-none z-20">
       <div className="flex items-center gap-3 md:gap-4 min-w-0">
@@ -44,14 +53,21 @@ export async function Topbar() {
         <TopbarBreadcrumbs />
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3 md:gap-4 h-full shrink-0">
         {safeSession && (
-          <TopbarUserMenu 
-            session={safeSession} 
-            initials={initials || "NX"} 
-            userGroup={userGroup}
-            ssoPortalUrl={ssoPortalUrl}
-          />
+          <>
+            <TopbarSystemTabs apps={tedApps} />
+            {tedApps.length > 0 && (
+              <div aria-hidden="true" className="hidden md:block h-6 w-px bg-slate-200/80" />
+            )}
+            <TopbarUserMenu
+              session={safeSession}
+              initials={initials || "NX"}
+              userGroup={userGroup}
+              ssoPortalUrl={ssoPortalUrl}
+              tedApps={tedApps}
+            />
+          </>
         )}
       </div>
     </header>

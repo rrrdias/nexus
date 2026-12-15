@@ -2,16 +2,18 @@
 
 import { useState, useRef, useEffect } from "react"
 import { logoutAction } from "@/app/actions/auth"
-import { LogOut, ShieldCheck, ChevronDown, LayoutGrid } from "lucide-react"
+import { LogOut, ShieldCheck, ChevronDown, LayoutGrid, ArrowUpRight } from "lucide-react"
+import type { TedSystemTab } from "@/lib/ted-apps"
 
 interface TopbarUserMenuProps {
   session: any
   initials: string
   userGroup: string
   ssoPortalUrl?: string | null
+  tedApps?: TedSystemTab[]
 }
 
-export function TopbarUserMenu({ session, initials, userGroup, ssoPortalUrl }: TopbarUserMenuProps) {
+export function TopbarUserMenu({ session, initials, userGroup, ssoPortalUrl, tedApps = [] }: TopbarUserMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -112,6 +114,34 @@ export function TopbarUserMenu({ session, initials, userGroup, ssoPortalUrl }: T
           </div>
 
           <div className="my-1.5 border-t border-slate-100" />
+
+          {tedApps.length > 0 && (
+            <div className="md:hidden mb-1">
+              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Trocar de Sistema
+              </div>
+              {tedApps.map((app) => (
+                <a
+                  key={app.id}
+                  href={app.launchUrl}
+                  referrerPolicy="origin"
+                  onClick={() => setIsOpen(false)}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-navy hover:bg-slate-100 rounded-xl transition-colors"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: app.accentColor }}
+                    />
+                    <span className="truncate">{app.name}</span>
+                  </span>
+                  <ArrowUpRight aria-hidden="true" className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </a>
+              ))}
+              <div className="my-1.5 border-t border-slate-100" />
+            </div>
+          )}
 
           {ssoPortalUrl && (
             <a
