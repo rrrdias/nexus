@@ -124,19 +124,39 @@ export default auth(async (req) => {
     return
   }
 
-  // Não autenticado tentando acessar rota protegida -> redireciona direto ao SSO quando aplicável ou para /nexus/login
-  if (!isLoggedIn && !isOnLogin) {
-    if (shouldAutoSso(req)) {
-      return NextResponse.redirect(buildSsoRedirectUrl(req, pathname))
+  const canAutoRedirectLoginPage =
+    isOnLogin &&
+    req.method === 'GET' &&
+    !req.nextUrl.searchParams.get('error') &&
+    req.nextUrl.searchParams.get('local') !== '1' &&
+    shouldAutoSso(req)
+
+  // Não autenticado tentando acessar rota protegida (ou diretamente /nexus/login) -> redireciona ao SSO quando aplicável
+  if (!isLoggedIn) {
+    if (canAutoRedirectLoginPage) {
+      return NextResponse.redirect(buildSsoRedirectUrl(req, '/nexus'))
     }
 
-    const loginUrl = new URL('/nexus/login', req.url)
-    return NextResponse.redirect(loginUrl)
+    if (!isOnLogin) {
+      if (shouldAutoSso(req)) {
+        return NextResponse.redirect(buildSsoRedirectUrl(req, pathname))
+      }
+
+      const loginUrl = new URL('/nexus/login', req.url)
+      return NextResponse.redirect(loginUrl)
+    }
+
+    return
   }
 
   // Usuário desativado ou sessão encerrada no Portal Único -> limpa sessão local imediatamente
   if (isLoggedIn && req.auth?.user?.isDisabled) {
     if (isOnLogin) {
+      if (canAutoRedirectLoginPage) {
+        const res = NextResponse.redirect(buildSsoRedirectUrl(req, '/nexus'))
+        clearAuthCookies(req, res)
+        return res
+      }
       const res = NextResponse.next()
       clearAuthCookies(req, res)
       return res
