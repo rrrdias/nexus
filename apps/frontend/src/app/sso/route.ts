@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { signIn } from "@/auth"
 import { isAuthentikEnabled } from "@/lib/sso-config"
 
+export const dynamic = "force-dynamic"
+
 export async function GET(req: NextRequest) {
   if (!isAuthentikEnabled()) {
     return NextResponse.redirect(new URL("/nexus/login", req.url))

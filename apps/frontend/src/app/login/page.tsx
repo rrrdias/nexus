@@ -1,11 +1,12 @@
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { signIn } from "@/auth"
-import { isAuthentikEnabled } from "@/lib/sso-config"
+import { getSsoPortalUrl, isAuthentikEnabled } from "@/lib/sso-config"
 import { ShieldCheck } from "lucide-react"
 import { AuthError } from "next-auth"
 import { redirect } from "next/navigation"
 import Link from "next/link"
+import { SsoAutoRedirect } from "./SsoAutoRedirect"
 
 export default async function LoginPage({
   searchParams,
@@ -14,13 +15,18 @@ export default async function LoginPage({
 }) {
   const { error } = await searchParams
   const authentikEnabled = isAuthentikEnabled()
+  const autoSsoRedirect =
+    authentikEnabled && process.env.AUTH_SSO_AUTO_REDIRECT === "true"
+  const ssoPortalUrl = getSsoPortalUrl()
 
   const errorMessage =
     error === "CredentialsSignin"
       ? "Usuário ou senha incorretos. Tente novamente."
       : error === "SsoAccessDenied" || error === "AccessDenied"
-        ? "Sua conta do Portal Único não possui acesso ativo ao Nexus."
-        : "Ocorreu um erro ao tentar acessar o sistema."
+        ? "Sua conta do Portal Único não possui acesso ativo ao NexusHub."
+        : authentikEnabled
+          ? "Sua sessão expirou ou não pôde ser validada. Clique abaixo para entrar novamente pelo Sistemas TED."
+          : "Ocorreu um erro ao tentar acessar o sistema."
 
   return (
     <div className="min-h-screen w-full flex bg-white lg:bg-gray-1">
@@ -103,7 +109,9 @@ export default async function LoginPage({
           <div className="text-left space-y-2">
             <h2 className="text-3xl font-extrabold text-navy tracking-tight">Bem-vindo</h2>
             <p className="text-gray-4 text-sm font-normal">
-              Insira suas credenciais para acessar o portal.
+              {authentikEnabled
+                ? "Acesse utilizando sua conta institucional do Sistemas TED."
+                : "Insira suas credenciais para acessar o portal."}
             </p>
           </div>
 
@@ -115,94 +123,100 @@ export default async function LoginPage({
             </div>
           )}
 
-          {/* Acesso via Portal Único (Authentik SSO - Modo Híbrido) */}
-          {authentikEnabled && (
-            <form
-              action={async () => {
-                "use server"
-                await signIn("authentik", { redirectTo: "/nexus" })
-              }}
-              className="space-y-4"
-            >
-              <Button
-                type="submit"
+          {/* Acesso exclusivo via Sistemas TED SSO quando habilitado */}
+          {authentikEnabled ? (
+            <div className="space-y-4">
+              {autoSsoRedirect && !error && (
+                <>
+                  <SsoAutoRedirect />
+                  <p className="text-xs text-gray-4 font-medium">
+                    Redirecionando para o Sistemas TED...
+                  </p>
+                </>
+              )}
+
+              <a
+                href="/nexus/sso?callbackUrl=%2Fnexus"
                 className="w-full h-12 rounded-xl bg-navy hover:bg-navy-light text-white font-bold text-sm transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2.5 cursor-pointer"
               >
                 <ShieldCheck className="w-5 h-5 text-green-brand shrink-0" />
-                Entrar com Portal Único (SSO)
-              </Button>
-              <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-gray-2" />
-                <span className="shrink mx-3 text-[11px] font-semibold uppercase tracking-wider text-gray-4">
-                  ou acesse com credenciais locais
-                </span>
-                <div className="flex-grow border-t border-gray-2" />
+                Entrar com Sistemas TED
+              </a>
+
+              {ssoPortalUrl &&
+                (error === "SsoAccessDenied" || error === "AccessDenied") && (
+                  <a
+                    href={ssoPortalUrl}
+                    className="w-full h-11 rounded-xl border border-gray-2 bg-white hover:bg-gray-1 text-navy font-semibold text-sm transition-all flex items-center justify-center cursor-pointer"
+                  >
+                    Voltar ao Portal Sistemas TED
+                  </a>
+                )}
+            </div>
+          ) : (
+            /* Formulário de Login Local (apenas quando SSO não estiver configurado) */
+            <form
+              action={async (formData) => {
+                "use server"
+                try {
+                  const formDataObj = Object.fromEntries(formData)
+                  await signIn("credentials", {
+                    ...formDataObj,
+                    redirectTo: "/nexus",
+                  })
+                } catch (err) {
+                  if (err instanceof AuthError) {
+                    return redirect(`/login?error=${err.type}`)
+                  }
+                  throw err
+                }
+              }}
+              className="space-y-5"
+            >
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-gray-9 block">
+                  Usuário ou Email
+                </label>
+                <Input
+                  name="login"
+                  type="text"
+                  placeholder="ex: nome.sobrenome"
+                  required
+                  autoComplete="username"
+                  className="h-12 rounded-xl bg-white border-gray-2 text-gray-9 placeholder:text-gray-3 focus-visible:ring-green-brand/20 focus-visible:border-green-brand transition-all shadow-2xs text-sm"
+                />
               </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-semibold text-gray-9">
+                    Senha
+                  </label>
+                  <Link
+                    href="/recuperar-senha"
+                    className="text-xs font-semibold text-green-dark hover:text-green-brand transition-colors"
+                  >
+                    Esqueceu a senha?
+                  </Link>
+                </div>
+                <Input
+                  name="password"
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  className="h-12 rounded-xl bg-white border-gray-2 text-gray-9 placeholder:text-gray-3 focus-visible:ring-green-brand/20 focus-visible:border-green-brand transition-all shadow-2xs text-sm"
+                />
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full h-12 mt-3 rounded-xl bg-green-dark hover:bg-green-brand text-white font-bold text-base transition-all shadow-md shadow-green-dark/20 hover:shadow-lg hover:shadow-green-brand/25 active:scale-[0.99] cursor-pointer"
+              >
+                Acessar Plataforma
+              </Button>
             </form>
           )}
-
-          {/* Formulário de Login */}
-          <form 
-            action={async (formData) => {
-              "use server"
-              try {
-                const formDataObj = Object.fromEntries(formData)
-                await signIn("credentials", {
-                  ...formDataObj,
-                  redirectTo: "/nexus"
-                })
-              } catch (error) {
-                if (error instanceof AuthError) {
-                  return redirect(`/login?error=${error.type}`)
-                }
-                throw error
-              }
-            }} 
-            className="space-y-5"
-          >
-            <div className="space-y-2">
-              <label className="text-sm font-semibold text-gray-9 block">
-                Usuário ou Email
-              </label>
-              <Input 
-                name="login" 
-                type="text" 
-                placeholder="ex: nome.sobrenome" 
-                required 
-                autoComplete="username"
-                className="h-12 rounded-xl bg-white border-gray-2 text-gray-9 placeholder:text-gray-3 focus-visible:ring-green-brand/20 focus-visible:border-green-brand transition-all shadow-2xs text-sm"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-semibold text-gray-9">
-                  Senha
-                </label>
-                <Link 
-                  href="/recuperar-senha" 
-                  className="text-xs font-semibold text-green-dark hover:text-green-brand transition-colors"
-                >
-                  Esqueceu a senha?
-                </Link>
-              </div>
-              <Input 
-                name="password" 
-                type="password" 
-                required 
-                placeholder="••••••••"
-                autoComplete="current-password"
-                className="h-12 rounded-xl bg-white border-gray-2 text-gray-9 placeholder:text-gray-3 focus-visible:ring-green-brand/20 focus-visible:border-green-brand transition-all shadow-2xs text-sm"
-              />
-            </div>
-
-            <Button 
-              type="submit" 
-              className="w-full h-12 mt-3 rounded-xl bg-green-dark hover:bg-green-brand text-white font-bold text-base transition-all shadow-md shadow-green-dark/20 hover:shadow-lg hover:shadow-green-brand/25 active:scale-[0.99] cursor-pointer"
-            >
-              Acessar Plataforma
-            </Button>
-          </form>
 
           {/* Rodapé Mobile */}
           <div className="lg:hidden text-center text-xs text-gray-4 font-medium pt-4">

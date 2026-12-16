@@ -5,7 +5,7 @@ import { getAuthentikConfig } from "@/lib/sso-config"
 
 const BACKEND_JWT_LIFETIME_MS = 2 * 60 * 60 * 1000
 const REFRESH_THRESHOLD_MS = 30 * 60 * 1000
-const SSO_SESSION_CHECK_INTERVAL_MS = 5 * 1000
+const SSO_SESSION_CHECK_INTERVAL_MS = 2 * 1000
 
 const authentikConfig = getAuthentikConfig()
 
@@ -69,52 +69,56 @@ async function checkRemoteSsoSession(
   }
 }
 
-const providers: any[] = [
-  Credentials({
-    credentials: {
-      login: { label: "Usuário ou Email", type: "text" },
-      password: { label: "Senha", type: "password" },
-    },
-    async authorize(credentials) {
-      const login = String(credentials?.login ?? "").trim()
-      const password = String(credentials?.password ?? "")
+const providers: any[] = []
 
-      if (!login || !password) {
-        return null
-      }
+if (!authentikConfig.enabled) {
+  providers.push(
+    Credentials({
+      credentials: {
+        login: { label: "Usuário ou Email", type: "text" },
+        password: { label: "Senha", type: "password" },
+      },
+      async authorize(credentials) {
+        const login = String(credentials?.login ?? "").trim()
+        const password = String(credentials?.password ?? "")
 
-      try {
-        const apiBaseUrl =
-          process.env.NEXT_API_URL ||
-          process.env.NEXT_PUBLIC_API_URL ||
-          "http://localhost:3004"
-        const res = await fetch(apiBaseUrl + "/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ email: login, password }),
-          headers: { "Content-Type": "application/json" },
-        })
-        const data = await res.json()
-
-        if (res.ok && data.user && data.access_token) {
-          return {
-            id: data.user.id,
-            name: data.user.name,
-            email: data.user.email,
-            image: data.user.image,
-            isSuperAdmin: data.user.isSuperAdmin,
-            groups: data.user.groups,
-            accessToken: data.access_token,
-            authProvider: "local" as const,
-          }
+        if (!login || !password) {
+          return null
         }
-        return null
-      } catch (error) {
-        console.error("Error in authorize:", error)
-        return null
-      }
-    },
-  }),
-]
+
+        try {
+          const apiBaseUrl =
+            process.env.NEXT_API_URL ||
+            process.env.NEXT_PUBLIC_API_URL ||
+            "http://localhost:3004"
+          const res = await fetch(apiBaseUrl + "/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ email: login, password }),
+            headers: { "Content-Type": "application/json" },
+          })
+          const data = await res.json()
+
+          if (res.ok && data.user && data.access_token) {
+            return {
+              id: data.user.id,
+              name: data.user.name,
+              email: data.user.email,
+              image: data.user.image,
+              isSuperAdmin: data.user.isSuperAdmin,
+              groups: data.user.groups,
+              accessToken: data.access_token,
+              authProvider: "local" as const,
+            }
+          }
+          return null
+        } catch (error) {
+          console.error("Error in authorize:", error)
+          return null
+        }
+      },
+    }),
+  )
+}
 
 if (authentikConfig.enabled) {
   const issuerUrl = new URL(authentikConfig.issuer)

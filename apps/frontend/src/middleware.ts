@@ -8,6 +8,45 @@ import { getAuthentikOrigin, isAuthentikEnabled } from "@/lib/sso-config"
 
 type AuthMiddlewareRequest = Parameters<Parameters<typeof auth>[0]>[0]
 
+const RETRY_COOKIE_NAME = "nexus_sso_retry"
+const RECOVERABLE_LOGIN_ERRORS = new Set([
+  "Configuration",
+  "OAuthCallbackError",
+  "OAuthSignin",
+  "Callback",
+  "Default",
+])
+
+function applyNoStoreHeaders(res: NextResponse): NextResponse {
+  res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  res.headers.set("Pragma", "no-cache")
+  res.headers.set("Expires", "0")
+  return res
+}
+
+function isHttpsRequest(req: AuthMiddlewareRequest): boolean {
+  const forwardedProto = req.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase()
+  return forwardedProto === "https" || req.nextUrl.protocol === "https:"
+}
+
+function buildRetrySsoResponse(req: AuthMiddlewareRequest, pathname: string): NextResponse {
+  const res = applyNoStoreHeaders(
+    NextResponse.redirect(buildSsoRedirectUrl(req, pathname, false)),
+  )
+  res.cookies.set(RETRY_COOKIE_NAME, "1", {
+    maxAge: 15,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttpsRequest(req),
+    path: "/nexus",
+  })
+  return res
+}
+
 function clearAuthCookies(req: AuthMiddlewareRequest, res: NextResponse) {
   for (const cookie of req.cookies.getAll()) {
     if (cookie.name.includes("session-token")) {
@@ -46,11 +85,16 @@ function shouldAutoSso(req: AuthMiddlewareRequest): boolean {
   )
 }
 
-function buildSsoRedirectUrl(req: AuthMiddlewareRequest, pathname: string): URL {
+function buildSsoRedirectUrl(
+  req: AuthMiddlewareRequest,
+  pathname: string,
+  preserveQuery = true,
+): URL {
   const ssoUrl = new URL('/nexus/sso', req.url)
+  const search = preserveQuery ? req.nextUrl.search : ''
   const targetPath = pathname.startsWith('/nexus')
-    ? `${pathname}${req.nextUrl.search}`
-    : `/nexus${pathname === '/' ? '' : pathname}${req.nextUrl.search}`
+    ? `${pathname}${search}`
+    : `/nexus${pathname === '/' ? '' : pathname}${search}`
   ssoUrl.searchParams.set('callbackUrl', targetPath)
   return ssoUrl
 }
@@ -124,47 +168,56 @@ export default auth(async (req) => {
     return
   }
 
+  const loginError = req.nextUrl.searchParams.get('error')
+  const hasRetryGuard = req.cookies.get(RETRY_COOKIE_NAME)?.value === '1'
+  const isRecoverableLoginError = Boolean(
+    loginError && RECOVERABLE_LOGIN_ERRORS.has(loginError) && !hasRetryGuard,
+  )
+
   const canAutoRedirectLoginPage =
     isOnLogin &&
     req.method === 'GET' &&
-    !req.nextUrl.searchParams.get('error') &&
-    req.nextUrl.searchParams.get('local') !== '1' &&
-    shouldAutoSso(req)
+    shouldAutoSso(req) &&
+    (!loginError || isRecoverableLoginError)
 
   // Não autenticado tentando acessar rota protegida (ou diretamente /nexus/login) -> redireciona ao SSO quando aplicável
   if (!isLoggedIn) {
     if (canAutoRedirectLoginPage) {
-      return NextResponse.redirect(buildSsoRedirectUrl(req, '/nexus'))
+      return isRecoverableLoginError
+        ? buildRetrySsoResponse(req, '/nexus')
+        : applyNoStoreHeaders(NextResponse.redirect(buildSsoRedirectUrl(req, '/nexus', false)))
     }
 
     if (!isOnLogin) {
       if (shouldAutoSso(req)) {
-        return NextResponse.redirect(buildSsoRedirectUrl(req, pathname))
+        return applyNoStoreHeaders(NextResponse.redirect(buildSsoRedirectUrl(req, pathname)))
       }
 
       const loginUrl = new URL('/nexus/login', req.url)
-      return NextResponse.redirect(loginUrl)
+      return applyNoStoreHeaders(NextResponse.redirect(loginUrl))
     }
 
-    return
+    return isDocumentNavigation(req) ? applyNoStoreHeaders(NextResponse.next()) : undefined
   }
 
   // Usuário desativado ou sessão encerrada no Portal Único -> limpa sessão local imediatamente
   if (isLoggedIn && req.auth?.user?.isDisabled) {
     if (isOnLogin) {
       if (canAutoRedirectLoginPage) {
-        const res = NextResponse.redirect(buildSsoRedirectUrl(req, '/nexus'))
+        const res = isRecoverableLoginError
+          ? buildRetrySsoResponse(req, '/nexus')
+          : applyNoStoreHeaders(NextResponse.redirect(buildSsoRedirectUrl(req, '/nexus', false)))
         clearAuthCookies(req, res)
         return res
       }
-      const res = NextResponse.next()
+      const res = applyNoStoreHeaders(NextResponse.next())
       clearAuthCookies(req, res)
       return res
     }
     const targetUrl = shouldAutoSso(req)
       ? buildSsoRedirectUrl(req, pathname)
       : new URL('/nexus/login', req.url)
-    const res = NextResponse.redirect(targetUrl)
+    const res = applyNoStoreHeaders(NextResponse.redirect(targetUrl))
     clearAuthCookies(req, res)
     return res
   }
@@ -172,7 +225,22 @@ export default auth(async (req) => {
   // Já autenticado na tela de login -> manda para /nexus
   if (isLoggedIn && isOnLogin) {
     const homeUrl = new URL('/nexus', req.url)
-    return NextResponse.redirect(homeUrl)
+    const res = applyNoStoreHeaders(NextResponse.redirect(homeUrl))
+    if (hasRetryGuard) {
+      res.cookies.set(RETRY_COOKIE_NAME, '', { maxAge: 0, path: '/nexus' })
+    }
+    return res
+  }
+
+  if (isDocumentNavigation(req) || hasRetryGuard) {
+    const res = NextResponse.next()
+    if (isDocumentNavigation(req)) {
+      applyNoStoreHeaders(res)
+    }
+    if (hasRetryGuard) {
+      res.cookies.set(RETRY_COOKIE_NAME, '', { maxAge: 0, path: '/nexus' })
+    }
+    return res
   }
 })
 
