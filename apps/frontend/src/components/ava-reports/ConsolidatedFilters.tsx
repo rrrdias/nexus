@@ -14,6 +14,27 @@ interface ConsolidatedFiltersProps {
   institution?: string
 }
 
+const VA_PENDENCY_OPTIONS = [
+  { value: "va1", label: "Não realizou a 1ª VA" },
+  { value: "va2_obj", label: "Não realizou a 2ª VA Objetiva" },
+  { value: "va2_sub", label: "Não realizou a 2ª VA Subjetiva" },
+  { value: "va3", label: "Não realizou a 3ª VA" },
+] as const
+
+const VALID_VA_PENDENCY_VALUES = new Set<string>(VA_PENDENCY_OPTIONS.map((o) => o.value))
+
+function parseVaPendencyParam(raw: string | null): string[] {
+  if (!raw) return []
+  return Array.from(
+    new Set(
+      raw
+        .split(",")
+        .map((v) => v.trim().toLowerCase())
+        .filter((v) => VALID_VA_PENDENCY_VALUES.has(v)),
+    ),
+  )
+}
+
 export function ConsolidatedFilters({ 
   uniquePeriodos = [DEFAULT_PERIOD, "2026-1", "2025-2", "2025-1"], 
   uniquePolos = [], 
@@ -40,6 +61,7 @@ export function ConsolidatedFilters({
     progresso_fase3: searchParams.get("progresso_fase3") || "",
     tipo_turma: searchParams.get("tipo_turma") || "",
     unidades_tematicas: searchParams.get("unidades_tematicas") || "",
+    pendencia_va: parseVaPendencyParam(searchParams.get("pendencia_va")),
   })
 
   // Sincroniza estado local quando searchParams mudam (ex.: Voltar/Avançar ou Sidebar)
@@ -56,6 +78,7 @@ export function ConsolidatedFilters({
       progresso_fase3: searchParams.get("progresso_fase3") || "",
       tipo_turma: searchParams.get("tipo_turma") || "",
       unidades_tematicas: searchParams.get("unidades_tematicas") || "",
+      pendencia_va: parseVaPendencyParam(searchParams.get("pendencia_va")),
     })
   }, [searchParams])
 
@@ -115,10 +138,29 @@ export function ConsolidatedFilters({
     if (isEad && filters.unidades_tematicas) params.set("unidades_tematicas", filters.unidades_tematicas)
     else params.delete("unidades_tematicas")
 
+    if (isEad && filters.pendencia_va.length > 0) {
+      params.set("pendencia_va", filters.pendencia_va.join(","))
+    } else {
+      params.delete("pendencia_va")
+    }
+
     params.set("page", "1") // Reset to page 1 on filter
     startTransition(() => {
       router.push(`${pathname}?${params.toString()}`)
       setIsOpen(false)
+    })
+  }
+
+  const toggleVaPendency = (value: string) => {
+    setFilters((prev) => {
+      const exists = prev.pendencia_va.includes(value)
+      const nextSet = new Set(prev.pendencia_va)
+      if (exists) nextSet.delete(value)
+      else nextSet.add(value)
+      const ordered = VA_PENDENCY_OPTIONS.map((o) => o.value).filter((v) =>
+        nextSet.has(v),
+      )
+      return { ...prev, pendencia_va: ordered }
     })
   }
 
@@ -135,6 +177,7 @@ export function ConsolidatedFilters({
       progresso_fase3: "",
       tipo_turma: "",
       unidades_tematicas: "",
+      pendencia_va: [],
     })
     startTransition(() => {
       router.push(pathname)
@@ -142,18 +185,19 @@ export function ConsolidatedFilters({
     })
   }
 
-  const activeFiltersCount = [
-    filters.unidade_fisica,
-    filters.curso,
-    filters.enrolment_status,
-    filters.lastaccess,
-    filters.progresso_fase1,
-    filters.progresso_fase2,
-    filters.progresso_fase3,
-    isEad ? filters.tipo_turma : "",
-    isEad ? filters.unidades_tematicas : "",
-    filters.periodo !== DEFAULT_PERIOD ? "periodo" : null,
-  ].filter(Boolean).length
+  const activeFiltersCount =
+    [
+      filters.unidade_fisica,
+      filters.curso,
+      filters.enrolment_status,
+      filters.lastaccess,
+      filters.progresso_fase1,
+      filters.progresso_fase2,
+      filters.progresso_fase3,
+      isEad ? filters.tipo_turma : "",
+      isEad ? filters.unidades_tematicas : "",
+      filters.periodo !== DEFAULT_PERIOD ? "periodo" : null,
+    ].filter(Boolean).length + (isEad ? filters.pendencia_va.length : 0)
 
   const urlPeriodo = searchParams.get("periodo")
   const hasUrlFilters =
@@ -167,6 +211,7 @@ export function ConsolidatedFilters({
     Boolean(searchParams.get("progresso_fase3")) ||
     Boolean(isEad && searchParams.get("tipo_turma")) ||
     Boolean(isEad && searchParams.get("unidades_tematicas")) ||
+    Boolean(isEad && parseVaPendencyParam(searchParams.get("pendencia_va")).length > 0) ||
     (urlPeriodo !== null && urlPeriodo !== DEFAULT_PERIOD)
 
   const hasAnyActiveFilter =
@@ -234,7 +279,7 @@ export function ConsolidatedFilters({
             <div
               role="dialog"
               aria-label="Filtros avançados"
-              className="absolute right-0 top-12 w-80 bg-white border border-gray-2 shadow-2xl rounded-2xl p-5 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-4"
+              className="absolute right-0 top-12 w-80 max-h-[80vh] overflow-y-auto bg-white border border-gray-2 shadow-2xl rounded-2xl p-5 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-4"
             >
               <div className="flex items-center justify-between border-b border-gray-1 pb-3">
                 <h4 className="text-sm font-extrabold text-navy">Filtros Avançados</h4>
@@ -416,6 +461,40 @@ export function ConsolidatedFilters({
                       <option value="12">12 Unidades</option>
                     </select>
                   </div>
+
+                  {/* Pendência de VA (EaD) */}
+                  <fieldset className="space-y-1.5">
+                    <legend className="text-[11px] font-bold text-[#5F6775] uppercase tracking-wider">
+                      Pendência de VA
+                    </legend>
+                    <div className="rounded-xl border border-gray-2 bg-gray-50/70 p-3 space-y-2">
+                      {VA_PENDENCY_OPTIONS.map((opt) => {
+                        const checked = filters.pendencia_va.includes(opt.value)
+                        return (
+                          <label
+                            key={opt.value}
+                            className="flex items-center gap-2.5 text-xs cursor-pointer select-none group"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleVaPendency(opt.value)}
+                              className="w-4 h-4 rounded border-gray-3 accent-navy focus:ring-2 focus:ring-green-brand/40 cursor-pointer"
+                            />
+                            <span
+                              className={
+                                checked
+                                  ? "font-semibold text-navy"
+                                  : "font-medium text-gray-7 group-hover:text-navy"
+                              }
+                            >
+                              {opt.label}
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
                 </>
               )}
 

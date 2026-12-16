@@ -86,6 +86,56 @@ export function countUnidadesTematicas(
   return unitNumbers.size;
 }
 
+export type VaPendencyKey = 'va1' | 'va2_obj' | 'va2_sub' | 'va3';
+
+const VALID_VA_PENDENCIES = new Set<VaPendencyKey>([
+  'va1',
+  'va2_obj',
+  'va2_sub',
+  'va3',
+]);
+
+/**
+ * Faz o parse e valida filtros de pendência de VA recebidos como string CSV ou array.
+ */
+export function parseVaPendencyFilters(raw: unknown): VaPendencyKey[] {
+  const items = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(',')
+      : [];
+
+  const result: VaPendencyKey[] = [];
+  const seen = new Set<VaPendencyKey>();
+
+  for (const item of items) {
+    if (typeof item !== 'string') continue;
+    const normalized = item.trim().toLowerCase() as VaPendencyKey;
+    if (VALID_VA_PENDENCIES.has(normalized) && !seen.has(normalized)) {
+      seen.add(normalized);
+      result.push(normalized);
+    }
+  }
+
+  return result;
+}
+
+function buildVaPendencyCondition(
+  notasCol: any,
+  progressoCol: any,
+  nameRegex: string,
+) {
+  const existsPattern = `(^|\\|)[^|]*${nameRegex}[^|]*`;
+  const gradedPattern = `(^|\\|)[^|]*${nameRegex}[^|:]*:[0-9]+(\\.[0-9]+)?:`;
+  const completedPattern = `(^|\\|)[^|]*${nameRegex}[^|:]*:conclu[ií]do:`;
+
+  return sql`(
+    (coalesce(${notasCol}, '') ~* ${existsPattern} OR coalesce(${progressoCol}, '') ~* ${existsPattern})
+    AND NOT (coalesce(${notasCol}, '') ~* ${gradedPattern})
+    AND NOT (coalesce(${progressoCol}, '') ~* ${completedPattern})
+  )`;
+}
+
 @Injectable()
 export class AvaReportsService {
   private readonly termosSemAcesso = [
@@ -1152,6 +1202,43 @@ export class AvaReportsService {
           );
         } else {
           conditions.push(sql`1 = 0`);
+        }
+      }
+
+      const vaPendencies = parseVaPendencyFilters(filters.pendencia_va);
+      for (const pendency of vaPendencies) {
+        if (pendency === 'va1') {
+          conditions.push(
+            buildVaPendencyCondition(
+              avaConsolidatedReport.notasListaFase1,
+              avaConsolidatedReport.progressoListaFase1,
+              '(1ª\\s*verific|1ª\\s*va|va\\s*1)',
+            ),
+          );
+        } else if (pendency === 'va2_obj') {
+          conditions.push(
+            buildVaPendencyCondition(
+              avaConsolidatedReport.notasListaFase2,
+              avaConsolidatedReport.progressoListaFase2,
+              '(2ª\\s*verific|2ª\\s*va|va\\s*2)[^|:]*ob[ej]{2}tiv',
+            ),
+          );
+        } else if (pendency === 'va2_sub') {
+          conditions.push(
+            buildVaPendencyCondition(
+              avaConsolidatedReport.notasListaFase2,
+              avaConsolidatedReport.progressoListaFase2,
+              '(2ª\\s*verific|2ª\\s*va|va\\s*2)[^|:]*subjetiv',
+            ),
+          );
+        } else if (pendency === 'va3') {
+          conditions.push(
+            buildVaPendencyCondition(
+              avaConsolidatedReport.notasListaFase3,
+              avaConsolidatedReport.progressoListaFase3,
+              '(3ª\\s*verific|3ª\\s*va|va\\s*3)',
+            ),
+          );
         }
       }
     }

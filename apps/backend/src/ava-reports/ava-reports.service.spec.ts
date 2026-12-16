@@ -1,6 +1,7 @@
 import {
   AvaReportsService,
   countUnidadesTematicas,
+  parseVaPendencyFilters,
   resolveTipoTurmaEad,
 } from './ava-reports.service';
 
@@ -435,5 +436,37 @@ describe('AvaReportsService (Performance and SQL Aggregation Tests)', () => {
     expect(statsKeys[0]).toBe(statsKeys[1]);
     expect(statsKeys[0]).not.toContain('"page"');
     expect(statsKeys[0]).not.toContain('"size"');
+  });
+
+  it('should parse and deduplicate pendencia_va filters while executing getConsolidatedData for EaD', async () => {
+    expect(parseVaPendencyFilters('va1,va2_obj,invalido,va1')).toEqual([
+      'va1',
+      'va2_obj',
+    ]);
+    expect(parseVaPendencyFilters(['VA2_SUB', 'va3'])).toEqual([
+      'va2_sub',
+      'va3',
+    ]);
+    expect(parseVaPendencyFilters('')).toEqual([]);
+    expect(parseVaPendencyFilters(undefined)).toEqual([]);
+
+    db.where
+      .mockReturnValueOnce(db)
+      .mockResolvedValueOnce([{ totalRecords: 3 }]);
+    db.offset.mockResolvedValueOnce([]);
+    db.orderBy
+      .mockReturnValueOnce(db)
+      .mockResolvedValueOnce([{ value: '2026-2' }])
+      .mockResolvedValueOnce([{ value: 'Administração' }])
+      .mockResolvedValueOnce([{ value: 'Polo Anápolis' }]);
+    db.groupBy.mockResolvedValueOnce([]);
+
+    const result = await service.getConsolidatedData(superAdminUser, 1, 15, {
+      sourceInstitution: 'ead',
+      pendencia_va: 'va1,va2_obj',
+    });
+
+    expect(result.total_records).toBe(3);
+    expect(db.where).toHaveBeenCalled();
   });
 });
