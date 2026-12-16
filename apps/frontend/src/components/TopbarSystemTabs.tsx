@@ -37,7 +37,7 @@ export function TopbarSystemTabs({ apps }: { apps: TedSystemTab[] }) {
               href={app.launchUrl}
               referrerPolicy="origin"
               title={`Acessar ${app.name}`}
-              className="group relative inline-flex items-center gap-2 h-11 px-3.5 rounded-t-xl border border-b-0 border-slate-200/90 bg-slate-100/80 text-slate-700 hover:bg-white hover:text-navy hover:border-slate-300 hover:shadow-[0_-2px_10px_-4px_rgba(15,23,42,0.12)] transition-all duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+              className="group relative inline-flex items-center gap-2 h-11 px-3.5 rounded-t-xl border border-b-0 border-slate-200/90 dark:border-slate-700/80 bg-slate-100/80 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-card hover:text-navy dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-600 hover:shadow-[0_-2px_10px_-4px_rgba(15,23,42,0.12)] transition-all duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy dark:focus-visible:outline-green-brand"
             >
               <span
                 aria-hidden="true"

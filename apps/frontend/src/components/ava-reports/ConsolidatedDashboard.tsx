@@ -43,9 +43,10 @@ function DonutChart({
           cx="36"
           cy="36"
           r={radius}
-          stroke="#F2F4F7"
+          stroke="currentColor"
           strokeWidth="5"
           fill="transparent"
+          className="text-[#F2F4F7] dark:text-slate-700/70"
         />
         <circle
           cx="36"
@@ -247,7 +248,7 @@ export function ConsolidatedDashboard({ reportData, filters, institution = "ead"
           <div>
             <CardHeader className="flex flex-row items-center justify-between pb-1">
               <CardTitle className="text-[10px] font-bold text-[#9AA0AC] uppercase tracking-wider">Matrículas & Acesso</CardTitle>
-              <span className="text-[10px] font-bold text-navy bg-navy/5 px-2 py-0.5 rounded-full font-mono">
+              <span className="text-[10px] font-bold text-navy bg-navy/5 dark:bg-slate-800 dark:text-slate-200 px-2 py-0.5 rounded-full font-mono">
                 {percentWithAccess}% ativos
               </span>
             </CardHeader>

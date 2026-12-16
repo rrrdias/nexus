@@ -160,7 +160,7 @@ export function NexusFeedbackProvider({
               <div
                 key={toast.id}
                 role="status"
-                className={`pointer-events-auto flex items-start gap-3 rounded-xl border border-slate-200 border-l-4 ${style.border} bg-white p-3.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200`}
+                className={`pointer-events-auto flex items-start gap-3 rounded-xl border border-slate-200 dark:border-border border-l-4 ${style.border} bg-white dark:bg-popover p-3.5 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200`}
               >
                 <div
                   className={`w-8 h-8 rounded-lg border ${style.iconBg} flex items-center justify-center shrink-0 mt-0.5`}
@@ -168,10 +168,10 @@ export function NexusFeedbackProvider({
                   <Icon className={`w-4 h-4 ${style.iconColor}`} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-extrabold text-navy">
+                  <p className="text-xs font-extrabold text-navy dark:text-slate-100">
                     {toast.title || style.defaultTitle}
                   </p>
-                  <p className="text-xs text-[#5F6775] leading-relaxed mt-0.5 break-words">
+                  <p className="text-xs text-[#5F6775] dark:text-slate-300 leading-relaxed mt-0.5 break-words">
                     {toast.message}
                   </p>
                 </div>
@@ -179,7 +179,7 @@ export function NexusFeedbackProvider({
                   type="button"
                   onClick={() => dismissToast(toast.id)}
                   aria-label="Fechar notificação"
-                  className="text-slate-400 hover:text-slate-600 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -207,10 +207,10 @@ export function NexusFeedbackProvider({
             >
               <AlertTriangle className="w-5 h-5" />
             </AlertDialogMedia>
-            <AlertDialogTitle className="text-navy font-extrabold">
+            <AlertDialogTitle className="text-navy dark:text-slate-100 font-extrabold">
               {confirmState?.title}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-[#5F6775] leading-relaxed">
+            <AlertDialogDescription className="text-xs text-[#5F6775] dark:text-slate-300 leading-relaxed">
               {confirmState?.description}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -227,7 +227,7 @@ export function NexusFeedbackProvider({
               className={
                 confirmState?.destructive
                   ? "cursor-pointer"
-                  : "bg-navy hover:bg-navy-light text-white cursor-pointer"
+                  : "bg-navy hover:bg-navy-light text-white dark:bg-green-brand dark:text-navy dark:hover:bg-green-brand/90 cursor-pointer"
               }
             >
               {confirmState?.confirmLabel || "Confirmar"}

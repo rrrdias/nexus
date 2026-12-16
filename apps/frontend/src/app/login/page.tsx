@@ -7,6 +7,7 @@ import { AuthError } from "next-auth"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { SsoAutoRedirect } from "./SsoAutoRedirect"
+import { ThemeQuickToggle } from "@/components/ThemeToggle"
 
 export default async function LoginPage({
   searchParams,
@@ -29,9 +30,9 @@ export default async function LoginPage({
           : "Ocorreu um erro ao tentar acessar o sistema."
 
   return (
-    <div className="min-h-screen w-full flex bg-white lg:bg-gray-1">
+    <div className="min-h-screen w-full flex bg-white dark:bg-background lg:bg-gray-1 dark:lg:bg-background">
       {/* Lado Esquerdo - Branding Institucional (Desktop) */}
-      <div className="hidden lg:flex w-1/2 bg-navy relative flex-col justify-between p-12 xl:p-16 overflow-hidden shadow-2xl z-10 select-none">
+      <div className="hidden lg:flex w-1/2 bg-navy dark:bg-[#08111D] dark:border-r dark:border-white/10 relative flex-col justify-between p-12 xl:p-16 overflow-hidden shadow-2xl z-10 select-none">
         {/* Elementos Decorativos de Fundo (Glow / Gradientes) */}
         <div className="absolute -top-24 -left-24 w-96 h-96 bg-green-brand/10 blur-[130px] rounded-full pointer-events-none" />
         <div className="absolute -bottom-24 -right-24 w-[28rem] h-[28rem] bg-teal/10 blur-[150px] rounded-full pointer-events-none" />
@@ -82,7 +83,10 @@ export default async function LoginPage({
       </div>
 
       {/* Lado Direito - Formulário de Acesso */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 xl:p-16 relative bg-white">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 xl:p-16 relative bg-white dark:bg-background">
+        <div className="absolute top-5 right-5 z-20">
+          <ThemeQuickToggle />
+        </div>
         <div className="w-full max-w-[420px] space-y-8 animate-in fade-in duration-500">
           
           {/* Logo Mobile */}
@@ -100,15 +104,15 @@ export default async function LoginPage({
                 <line x1="15.5" y1="15.5" x2="20" y2="20" stroke="#1C2B4A" strokeWidth="1.5" opacity=".5"/>
               </svg>
             </div>
-            <span className="text-navy font-extrabold text-2xl tracking-tight">
+            <span className="text-navy dark:text-white font-extrabold text-2xl tracking-tight">
               Nexus<span className="text-green-brand font-semibold">Hub</span>
             </span>
           </div>
 
           {/* Cabeçalho do Formulário */}
           <div className="text-left space-y-2">
-            <h2 className="text-3xl font-extrabold text-navy tracking-tight">Bem-vindo</h2>
-            <p className="text-gray-4 text-sm font-normal">
+            <h2 className="text-3xl font-extrabold text-navy dark:text-slate-100 tracking-tight">Bem-vindo</h2>
+            <p className="text-gray-4 dark:text-slate-400 text-sm font-normal">
               {authentikEnabled
                 ? "Acesse utilizando sua conta institucional do Sistemas TED."
                 : "Insira suas credenciais para acessar o portal."}
@@ -137,9 +141,9 @@ export default async function LoginPage({
 
               <a
                 href="/nexus/sso?callbackUrl=%2Fnexus"
-                className="w-full h-12 rounded-xl bg-navy hover:bg-navy-light text-white font-bold text-sm transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2.5 cursor-pointer"
+                className="w-full h-12 rounded-xl bg-navy hover:bg-navy-light dark:bg-green-brand dark:hover:bg-green-brand/90 text-white dark:text-navy font-bold text-sm transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2.5 cursor-pointer"
               >
-                <ShieldCheck className="w-5 h-5 text-green-brand shrink-0" />
+                <ShieldCheck className="w-5 h-5 text-green-brand dark:text-navy shrink-0" />
                 Entrar com Sistemas TED
               </a>
 
@@ -147,7 +151,7 @@ export default async function LoginPage({
                 (error === "SsoAccessDenied" || error === "AccessDenied") && (
                   <a
                     href={ssoPortalUrl}
-                    className="w-full h-11 rounded-xl border border-gray-2 bg-white hover:bg-gray-1 text-navy font-semibold text-sm transition-all flex items-center justify-center cursor-pointer"
+                    className="w-full h-11 rounded-xl border border-gray-2 dark:border-border bg-white dark:bg-card hover:bg-gray-1 dark:hover:bg-accent text-navy dark:text-slate-100 font-semibold text-sm transition-all flex items-center justify-center cursor-pointer"
                   >
                     Voltar ao Portal Sistemas TED
                   </a>
@@ -174,7 +178,7 @@ export default async function LoginPage({
               className="space-y-5"
             >
               <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-9 block">
+                <label className="text-sm font-semibold text-gray-9 dark:text-slate-200 block">
                   Usuário ou Email
                 </label>
                 <Input
@@ -183,18 +187,18 @@ export default async function LoginPage({
                   placeholder="ex: nome.sobrenome"
                   required
                   autoComplete="username"
-                  className="h-12 rounded-xl bg-white border-gray-2 text-gray-9 placeholder:text-gray-3 focus-visible:ring-green-brand/20 focus-visible:border-green-brand transition-all shadow-2xs text-sm"
+                  className="h-12 rounded-xl bg-white dark:bg-card border-gray-2 dark:border-border text-gray-9 dark:text-slate-100 placeholder:text-gray-3 dark:placeholder:text-slate-500 focus-visible:ring-green-brand/20 focus-visible:border-green-brand transition-all shadow-2xs text-sm"
                 />
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm font-semibold text-gray-9">
+                  <label className="text-sm font-semibold text-gray-9 dark:text-slate-200">
                     Senha
                   </label>
                   <Link
                     href="/recuperar-senha"
-                    className="text-xs font-semibold text-green-dark hover:text-green-brand transition-colors"
+                    className="text-xs font-semibold text-green-dark dark:text-green-brand hover:text-green-brand dark:hover:text-emerald-300 transition-colors"
                   >
                     Esqueceu a senha?
                   </Link>
@@ -205,7 +209,7 @@ export default async function LoginPage({
                   required
                   placeholder="••••••••"
                   autoComplete="current-password"
-                  className="h-12 rounded-xl bg-white border-gray-2 text-gray-9 placeholder:text-gray-3 focus-visible:ring-green-brand/20 focus-visible:border-green-brand transition-all shadow-2xs text-sm"
+                  className="h-12 rounded-xl bg-white dark:bg-card border-gray-2 dark:border-border text-gray-9 dark:text-slate-100 placeholder:text-gray-3 dark:placeholder:text-slate-500 focus-visible:ring-green-brand/20 focus-visible:border-green-brand transition-all shadow-2xs text-sm"
                 />
               </div>
 

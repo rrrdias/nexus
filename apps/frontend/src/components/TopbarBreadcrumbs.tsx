@@ -10,11 +10,11 @@ export function TopbarBreadcrumbs() {
     if (!pathname || pathname === "/" || pathname === "/login") {
       return (
         <ol className="flex items-center gap-2 list-none m-0 p-0">
-          <li className="text-[#5F6775] font-medium">Dashboard</li>
+          <li className="text-[#5F6775] dark:text-slate-400 font-medium">Dashboard</li>
           <li aria-hidden="true">
-            <ChevronRight className="w-3 h-3 text-[#5F6775] shrink-0" />
+            <ChevronRight className="w-3 h-3 text-[#5F6775] dark:text-slate-400 shrink-0" />
           </li>
-          <li className="text-gray-900 font-bold" aria-current="page">
+          <li className="text-gray-900 dark:text-slate-100 font-bold" aria-current="page">
             Início
           </li>
         </ol>
@@ -59,11 +59,15 @@ export function TopbarBreadcrumbs() {
               {index > 0 && (
                 <ChevronRight
                   aria-hidden="true"
-                  className="w-3 h-3 text-[#5F6775] shrink-0"
+                  className="w-3 h-3 text-[#5F6775] dark:text-slate-400 shrink-0"
                 />
               )}
               <span
-                className={isLast ? "text-gray-900 font-bold" : "text-[#5F6775] font-medium"}
+                className={
+                  isLast
+                    ? "text-gray-900 dark:text-slate-100 font-bold"
+                    : "text-[#5F6775] dark:text-slate-400 font-medium"
+                }
                 {...(isLast ? { "aria-current": "page" as const } : {})}
               >
                 {friendlyName}
@@ -78,7 +82,7 @@ export function TopbarBreadcrumbs() {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="text-[#5F6775] font-medium text-sm flex items-center gap-2 select-none"
+      className="text-[#5F6775] dark:text-slate-400 font-medium text-sm flex items-center gap-2 select-none"
     >
       {getBreadcrumbs()}
     </nav>

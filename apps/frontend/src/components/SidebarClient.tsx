@@ -148,7 +148,7 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
             setJustCollapsed(false)
           }
         }}
-        className={`bg-navy flex flex-col h-full shadow-2xl transition-all duration-300 ease-in-out fixed md:relative inset-y-0 left-0 z-40 md:z-30 shrink-0 ${
+        className={`bg-navy dark:bg-sidebar dark:border-r dark:border-white/10 flex flex-col h-full shadow-2xl transition-all duration-300 ease-in-out fixed md:relative inset-y-0 left-0 z-40 md:z-30 shrink-0 ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         } ${collapsedState ? "w-[208px] md:w-[72px] md:overflow-visible" : "w-[208px]"}`}
       >
@@ -156,7 +156,7 @@ export function SidebarClient({ session, modules, initials, basePath = "" }: Sid
         {mounted && (
           <button 
             onClick={toggleSidebar}
-            className="hidden md:flex absolute top-5 -right-3 w-6 h-6 rounded-full bg-green-brand border-2 border-navy text-navy items-center justify-center shadow-lg hover:scale-110 hover:bg-green-400 active:scale-95 transition-all z-40 focus:outline-none cursor-pointer"
+            className="hidden md:flex absolute top-5 -right-3 w-6 h-6 rounded-full bg-green-brand border-2 border-navy dark:border-sidebar text-navy items-center justify-center shadow-lg hover:scale-110 hover:bg-green-400 active:scale-95 transition-all z-40 focus:outline-none cursor-pointer"
             title={collapsedState ? "Expandir menu" : "Recolher menu"}
           >
             {collapsedState ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}

@@ -78,22 +78,22 @@ function parseVal(val: string | null | undefined): number {
 
 function getProgressBadgeStyle(percent: number) {
   if (percent >= 70) {
-    return "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+    return "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
   }
   if (percent >= 40) {
-    return "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+    return "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/25"
   }
-  return "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+  return "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:hover:bg-rose-500/25"
 }
 
 function getGradeBadgeStyle(grade: number) {
   if (grade >= 60 || (grade >= 6.0 && grade <= 10.0)) {
-    return "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
+    return "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 dark:hover:bg-blue-500/25"
   }
   if (grade > 0) {
-    return "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+    return "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:hover:bg-rose-500/25"
   }
-  return "bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200"
+  return "bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700/80"
 }
 
 function getEnrolmentStatusBadgeStyle(status?: string | null) {
@@ -295,24 +295,24 @@ export function ConsolidatedTable({
         <div className="overflow-x-auto select-text">
           <table className="w-full text-left text-xs border-collapse select-text">
             <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-extrabold text-navy uppercase tracking-wider">
+              <tr className="bg-slate-50/90 dark:bg-[#0B1623] border-b border-slate-200 dark:border-border text-[11px] font-extrabold text-navy uppercase tracking-wider">
                 <th className="py-4 px-4 min-w-[280px]">Aluno / Contato</th>
                 <th className="py-4 px-4 min-w-[340px]">Disciplina / Curso / Polo</th>
-                <th className="py-4 px-3 min-w-[145px] text-center bg-blue-50/50 border-x border-slate-200/80">
-                  <div className="text-blue-950 font-black">Fase 1</div>
-                  <div className="text-[10px] font-semibold text-blue-700/80 tracking-normal capitalize">Progresso | Nota</div>
+                <th className="py-4 px-3 min-w-[145px] text-center bg-blue-50/50 dark:bg-transparent border-x border-slate-200/80 dark:border-border">
+                  <div className="text-blue-950 dark:text-blue-300 font-black">Fase 1</div>
+                  <div className="text-[10px] font-semibold text-blue-700/80 dark:text-slate-400 tracking-normal capitalize">Progresso | Nota</div>
                 </th>
-                <th className="py-4 px-3 min-w-[145px] text-center bg-indigo-50/50 border-r border-slate-200/80">
-                  <div className="text-indigo-950 font-black">Fase 2</div>
-                  <div className="text-[10px] font-semibold text-indigo-700/80 tracking-normal capitalize">Progresso | Nota</div>
+                <th className="py-4 px-3 min-w-[145px] text-center bg-indigo-50/50 dark:bg-transparent border-r border-slate-200/80 dark:border-border">
+                  <div className="text-indigo-950 dark:text-indigo-300 font-black">Fase 2</div>
+                  <div className="text-[10px] font-semibold text-indigo-700/80 dark:text-slate-400 tracking-normal capitalize">Progresso | Nota</div>
                 </th>
-                <th className="py-4 px-3 min-w-[145px] text-center bg-purple-50/50 border-r border-slate-200/80">
-                  <div className="text-purple-950 font-black">Fase 3</div>
-                  <div className="text-[10px] font-semibold text-purple-700/80 tracking-normal capitalize">Progresso | Nota</div>
+                <th className="py-4 px-3 min-w-[145px] text-center bg-purple-50/50 dark:bg-transparent border-r border-slate-200/80 dark:border-border">
+                  <div className="text-purple-950 dark:text-purple-300 font-black">Fase 3</div>
+                  <div className="text-[10px] font-semibold text-purple-700/80 dark:text-slate-400 tracking-normal capitalize">Progresso | Nota</div>
                 </th>
-                <th className="py-4 px-3 min-w-[160px] text-center bg-emerald-50/60 border-r border-slate-200/80">
-                  <div className="text-emerald-950 font-black">Consolidado</div>
-                  <div className="text-[10px] font-semibold text-emerald-700/80 tracking-normal capitalize">Total | Média</div>
+                <th className="py-4 px-3 min-w-[160px] text-center bg-emerald-50/60 dark:bg-transparent border-r border-slate-200/80 dark:border-border">
+                  <div className="text-emerald-950 dark:text-emerald-300 font-black">Consolidado</div>
+                  <div className="text-[10px] font-semibold text-emerald-700/80 dark:text-slate-400 tracking-normal capitalize">Total | Média</div>
                 </th>
                 <th className="py-4 px-4 text-center min-w-[120px]">Status / Acesso</th>
               </tr>
@@ -337,12 +337,12 @@ export function ConsolidatedTable({
                 const initials = getInitials(row.aluno)
 
                 return (
-                  <tr key={row.id} className="hover:bg-slate-50/90 transition-colors group">
+                  <tr key={row.id} className="hover:bg-slate-50/90 dark:hover:bg-[#172B45]/75 transition-colors group">
                     
                     {/* Aluno / Contato & Atendimento do Tutor */}
                     <td className="py-3.5 px-4 align-top">
                       <div className="flex items-start gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-navy/5 text-navy border border-navy/10 flex items-center justify-center font-black text-[11px] shrink-0 mt-0.5 shadow-2xs">
+                        <div className="w-8 h-8 rounded-full bg-navy/5 dark:bg-slate-800 text-navy dark:text-slate-100 border border-navy/10 dark:border-slate-700 flex items-center justify-center font-black text-[11px] shrink-0 mt-0.5 shadow-2xs">
                           {initials}
                         </div>
                         <div className="space-y-1.5 min-w-0 flex-1">
@@ -414,7 +414,7 @@ export function ConsolidatedTable({
                                 href={moodleMessageUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 text-[10px] font-bold hover:bg-blue-100 transition-all shadow-2xs cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 text-[10px] font-bold hover:bg-blue-100 dark:hover:bg-blue-500/25 transition-all shadow-2xs cursor-pointer"
                                 title="Abrir chat de mensagens privadas / atendimento com o aluno no AVA Moodle"
                               >
                                 <MessageSquare className="w-3 h-3 text-blue-600" />
@@ -427,7 +427,7 @@ export function ConsolidatedTable({
                                 href={waLink}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold hover:bg-emerald-100 transition-all shadow-2xs cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-all shadow-2xs cursor-pointer"
                                 title="Iniciar conversa no WhatsApp com o aluno"
                               >
                                 <MessageCircle className="w-3 h-3 text-emerald-600" />
@@ -504,8 +504,8 @@ export function ConsolidatedTable({
                     </td>
 
                     {/* Fase 1: Progresso + Nota (Pill Unificada) */}
-                    <td className="py-3.5 px-3 text-center align-middle bg-blue-50/20 border-x border-slate-200/60">
-                      <div className="inline-flex items-center rounded-xl bg-white border border-slate-200 p-1 shadow-2xs gap-1.5">
+                    <td className="py-3.5 px-3 text-center align-middle bg-blue-50/20 dark:bg-transparent border-x border-slate-200/60 dark:border-border">
+                      <div className="inline-flex items-center rounded-xl bg-white dark:bg-[#0B1623]/75 border border-slate-200 dark:border-slate-700/80 p-1 shadow-2xs gap-1.5">
                         <button
                           onClick={() => openActivityDialog(row, "fase1", "Progresso das Atividades — Fase 1", row.progressoListaFase1 || row.listaFase1, row.progressoFase1)}
                           className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-all shadow-2xs hover:scale-105 active:scale-95 ${getProgressBadgeStyle(progF1)}`}
@@ -513,7 +513,7 @@ export function ConsolidatedTable({
                         >
                           {row.progressoFase1 || '0'}%
                         </button>
-                        <span className="w-px h-3.5 bg-slate-200" />
+                        <span className="w-px h-3.5 bg-slate-200 dark:bg-slate-700/80" />
                         <button
                           onClick={() => openGradeDialog(row, "fase1")}
                           className={`px-2 py-0.5 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-all shadow-2xs hover:scale-105 active:scale-95 ${getGradeBadgeStyle(notaF1)}`}
@@ -525,8 +525,8 @@ export function ConsolidatedTable({
                     </td>
 
                     {/* Fase 2: Progresso + Nota (Pill Unificada) */}
-                    <td className="py-3.5 px-3 text-center align-middle bg-indigo-50/20 border-r border-slate-200/60">
-                      <div className="inline-flex items-center rounded-xl bg-white border border-slate-200 p-1 shadow-2xs gap-1.5">
+                    <td className="py-3.5 px-3 text-center align-middle bg-indigo-50/20 dark:bg-transparent border-r border-slate-200/60 dark:border-border">
+                      <div className="inline-flex items-center rounded-xl bg-white dark:bg-[#0B1623]/75 border border-slate-200 dark:border-slate-700/80 p-1 shadow-2xs gap-1.5">
                         <button
                           onClick={() => openActivityDialog(row, "fase2", "Progresso das Atividades — Fase 2", row.progressoListaFase2 || row.listaFase2, row.progressoFase2)}
                           className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-all shadow-2xs hover:scale-105 active:scale-95 ${getProgressBadgeStyle(progF2)}`}
@@ -534,7 +534,7 @@ export function ConsolidatedTable({
                         >
                           {row.progressoFase2 || '0'}%
                         </button>
-                        <span className="w-px h-3.5 bg-slate-200" />
+                        <span className="w-px h-3.5 bg-slate-200 dark:bg-slate-700/80" />
                         <button
                           onClick={() => openGradeDialog(row, "fase2")}
                           className={`px-2 py-0.5 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-all shadow-2xs hover:scale-105 active:scale-95 ${getGradeBadgeStyle(notaF2)}`}
@@ -546,8 +546,8 @@ export function ConsolidatedTable({
                     </td>
 
                     {/* Fase 3: Progresso + Nota (Pill Unificada) */}
-                    <td className="py-3.5 px-3 text-center align-middle bg-purple-50/20 border-r border-slate-200/60">
-                      <div className="inline-flex items-center rounded-xl bg-white border border-slate-200 p-1 shadow-2xs gap-1.5">
+                    <td className="py-3.5 px-3 text-center align-middle bg-purple-50/20 dark:bg-transparent border-r border-slate-200/60 dark:border-border">
+                      <div className="inline-flex items-center rounded-xl bg-white dark:bg-[#0B1623]/75 border border-slate-200 dark:border-slate-700/80 p-1 shadow-2xs gap-1.5">
                         <button
                           onClick={() => openActivityDialog(row, "fase3", "Progresso das Atividades — Fase 3", row.progressoListaFase3 || row.listaFase3, row.progressoFase3)}
                           className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-all shadow-2xs hover:scale-105 active:scale-95 ${getProgressBadgeStyle(progF3)}`}
@@ -555,7 +555,7 @@ export function ConsolidatedTable({
                         >
                           {row.progressoFase3 || '0'}%
                         </button>
-                        <span className="w-px h-3.5 bg-slate-200" />
+                        <span className="w-px h-3.5 bg-slate-200 dark:bg-slate-700/80" />
                         <button
                           onClick={() => openGradeDialog(row, "fase3")}
                           className={`px-2 py-0.5 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-all shadow-2xs hover:scale-105 active:scale-95 ${getGradeBadgeStyle(notaF3)}`}
@@ -567,8 +567,8 @@ export function ConsolidatedTable({
                     </td>
 
                     {/* Consolidado: Progresso Total + Média Final (Pill Destacada) */}
-                    <td className="py-3.5 px-3 text-center align-middle bg-emerald-50/30 border-r border-slate-200/60">
-                      <div className="inline-flex items-center rounded-xl bg-white border border-emerald-200 p-1 shadow-2xs gap-1.5">
+                    <td className="py-3.5 px-3 text-center align-middle bg-emerald-50/30 dark:bg-transparent border-r border-slate-200/60 dark:border-border">
+                      <div className="inline-flex items-center rounded-xl bg-white dark:bg-[#0B1623]/75 border border-emerald-200 dark:border-emerald-500/35 p-1 shadow-2xs gap-1.5">
                         <button
                           onClick={() => openActivityDialog(row, "all", "Progresso Geral Consolidado (Todas as Fases)", [row.progressoListaFase1 || row.listaFase1, row.progressoListaFase2 || row.listaFase2, row.progressoListaFase3 || row.listaFase3].filter(Boolean).join("|"), row.progressoTotal)}
                           className={`px-2.5 py-0.5 rounded-lg border text-xs font-black cursor-pointer transition-all shadow-2xs hover:scale-105 active:scale-95 ${getProgressBadgeStyle(progTot)}`}
@@ -576,7 +576,7 @@ export function ConsolidatedTable({
                         >
                           {row.progressoTotal || '0'}%
                         </button>
-                        <span className="w-px h-3.5 bg-emerald-200" />
+                        <span className="w-px h-3.5 bg-emerald-200 dark:bg-emerald-500/30" />
                         <button
                           onClick={() => openGradeDialog(row, "media")}
                           className={`px-2.5 py-0.5 rounded-lg border text-xs font-mono font-black cursor-pointer transition-all shadow-2xs hover:scale-105 active:scale-95 ${getGradeBadgeStyle(mediaTot)}`}
