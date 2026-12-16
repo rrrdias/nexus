@@ -251,4 +251,68 @@ describe('AvaSyncService (Moodle Sync & Deduplication)', () => {
     );
     expect(overridden.att).toContain('&id=75');
   });
+
+  it('should map academic grades unit slugs and sync only matching Moodle grades sources', async () => {
+    const prevEnv = {
+      MOODLE_UNI_GRADES_GET_URL: process.env.MOODLE_UNI_GRADES_GET_URL,
+      MOODLE_UNIEGO_GRADES_GET_URL: process.env.MOODLE_UNIEGO_GRADES_GET_URL,
+      MOODLE_RAIZES_GRADES_GET_URL: process.env.MOODLE_RAIZES_GRADES_GET_URL,
+      MOODLE_EEFN_GRADES_GET_URL: process.env.MOODLE_EEFN_GRADES_GET_URL,
+      MOODLE_EAD_GRADES_GET_URL: process.env.MOODLE_EAD_GRADES_GET_URL,
+      MOODLE_POS_GRADES_GET_URL: process.env.MOODLE_POS_GRADES_GET_URL,
+    };
+
+    try {
+      process.env.MOODLE_UNI_GRADES_GET_URL = 'https://moodle/uni/grades.json';
+      process.env.MOODLE_UNIEGO_GRADES_GET_URL =
+        'https://moodle/uniego/grades.json';
+      process.env.MOODLE_RAIZES_GRADES_GET_URL =
+        'https://moodle/raizes/grades.json';
+      process.env.MOODLE_EEFN_GRADES_GET_URL =
+        'https://moodle/eefn/grades.json';
+      process.env.MOODLE_EAD_GRADES_GET_URL = 'https://moodle/ead/grades.json';
+      process.env.MOODLE_POS_GRADES_GET_URL = 'https://moodle/pos/grades.json';
+
+      const syncSpy = jest
+        .spyOn(service, 'syncGrades')
+        .mockResolvedValue({ source: 'mock', status: 'success' } as any);
+
+      const raizesRes = await service.syncGradesForAcademicUnit('raizes');
+      expect(raizesRes.syncedUnits).toEqual(['raizes']);
+      expect(syncSpy).toHaveBeenCalledWith(
+        'raizes',
+        'https://moodle/raizes/grades.json',
+        undefined,
+        undefined,
+      );
+
+      syncSpy.mockClear();
+      const florenceRes = await service.syncGradesForAcademicUnit('florence');
+      expect(florenceRes.syncedUnits).toEqual(['eefn']);
+      expect(syncSpy).toHaveBeenCalledWith(
+        'eefn',
+        'https://moodle/eefn/grades.json',
+        undefined,
+        undefined,
+      );
+
+      syncSpy.mockClear();
+      const allUnitsRes = await service.syncGradesForAcademicUnit();
+      expect(allUnitsRes.syncedUnits).toEqual([
+        'uni',
+        'uniego',
+        'raizes',
+        'eefn',
+      ]);
+      expect(syncSpy).toHaveBeenCalledTimes(4);
+    } finally {
+      for (const [key, val] of Object.entries(prevEnv)) {
+        if (val === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = val;
+        }
+      }
+    }
+  });
 });

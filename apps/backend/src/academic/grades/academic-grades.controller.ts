@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { RequireAdmin, RequireModule } from '../../auth/rbac.decorators';
 import { JobsService } from '../../jobs/jobs.service';
+import { AvaSyncService } from '../../ava-sync/ava-sync.service';
 import { AcademicGradesMirrorService } from './academic-grades-mirror.service';
 import { AcademicGradesSearchService } from './academic-grades-search.service';
 import { GradesQueryDto, TurmaStudentsQueryDto } from './dto/grades-query.dto';
@@ -26,6 +27,7 @@ export class AcademicGradesController {
     private readonly mirrorService: AcademicGradesMirrorService,
     private readonly searchService: AcademicGradesSearchService,
     @Optional() private readonly jobsService?: JobsService,
+    @Optional() private readonly avaSyncService?: AvaSyncService,
   ) {}
 
   @Get('turmas')
@@ -109,6 +111,9 @@ export class AcademicGradesController {
           cleanInstituicao,
         )
       : await this.mirrorService.syncMirror100Online(dto.periodo);
+    if (dto.correlateAfter !== false && this.avaSyncService) {
+      await this.avaSyncService.syncGradesForAcademicUnit(cleanInstituicao);
+    }
     const correlation =
       dto.correlateAfter === false
         ? null
@@ -150,6 +155,23 @@ export class AcademicGradesController {
     }
 
     if (dto.turmaId?.trim()) {
+      if (this.avaSyncService) {
+        let targetUnit = cleanInstituicao;
+        if (!targetUnit) {
+          try {
+            const details = await this.searchService.getTurmaDetails(
+              dto.turmaId.trim(),
+            );
+            targetUnit =
+              details?.sourceInstitution ||
+              details?.cursoInstituicao ||
+              undefined;
+          } catch {
+            // mantém undefined como fallback
+          }
+        }
+        await this.avaSyncService.syncGradesForAcademicUnit(targetUnit);
+      }
       const result = await this.searchService.correlateGradesForTurma(
         dto.turmaId.trim(),
       );
@@ -160,6 +182,9 @@ export class AcademicGradesController {
       };
     }
 
+    if (this.avaSyncService) {
+      await this.avaSyncService.syncGradesForAcademicUnit(cleanInstituicao);
+    }
     const result = cleanInstituicao
       ? await this.searchService.correlateAllOnlineTurmas(
           dto.periodo,

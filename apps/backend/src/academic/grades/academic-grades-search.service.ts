@@ -906,6 +906,8 @@ export class AcademicGradesSearchService {
         turmaId: academicOnlineTurmas.id,
         codTurma: academicOnlineTurmas.codTurma,
         turma: academicOnlineTurmas.turma,
+        codDisciplina: academicOnlineTurmas.codDisciplina,
+        codigoDisciplina: academicOnlineTurmas.disciplina,
         disciplina: academicOnlineTurmas.nomeDisciplina,
         moodleCourseId: academicOnlineTurmas.moodleCourseId,
         moodleCourseFullname: academicOnlineTurmas.moodleCourseFullname,

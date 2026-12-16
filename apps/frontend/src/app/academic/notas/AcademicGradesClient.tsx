@@ -78,10 +78,19 @@ function formatGradeValue(val: number | null | undefined, status: string) {
 }
 
 function formatCsvGrade(raw: number | string | null | undefined) {
-  if (raw === null || raw === undefined || raw === "") return ""
+  if (raw === null || raw === undefined || raw === "") return "0"
   const num = Number(raw)
-  if (isNaN(num)) return ""
+  if (isNaN(num)) return "0"
   return String(Math.ceil(Number(num.toFixed(2))))
+}
+
+function splitPeriodo(periodo?: string | null): { ano: string; semestre: string } {
+  const clean = (periodo || "").trim()
+  const match = clean.match(/^(\d{4})[-/](\d+)/)
+  if (match) {
+    return { ano: match[1], semestre: match[2] }
+  }
+  return { ano: clean, semestre: "" }
 }
 
 function getStatusMatriculaBadge(status: string, bloqueio: boolean) {
@@ -353,56 +362,35 @@ export function AcademicGradesClient({ embedded = false, unitSlug }: AcademicGra
       }
 
       const headers = [
-        "Código Turma (AVA)",
-        "Turma (Lyceum)",
-        "Fullname no AVA (Moodle)",
-        "Disciplina",
-        "Período",
-        "Matrícula",
-        "Aluno",
-        "E-mail",
-        "Situação Lyceum",
-        "Status Normalizado",
-        "Bloqueio Lançamento",
-        "VA1",
-        "Status VA1",
-        "VA2",
-        "Status VA2",
-        "VA3",
-        "Status VA3",
-        "Média Final",
-        "Consolidação",
-        "Observação",
+        "matricula",
+        "nome",
+        "cod",
+        "turma",
+        "ano",
+        "semestre",
+        "va1",
+        "va2",
+        "va3",
       ]
 
       const csvLines = [
         headers.map(escapeCsvCell).join(";"),
-        ...rows.map((r: any) =>
-          [
-            r.codTurma || r.turmaId || r.turma,
-            r.turma,
-            r.moodleCourseFullname || `${r.disciplina}-${r.codTurma || r.turmaId || r.turma}`,
-            r.disciplina,
-            r.periodo,
+        ...rows.map((r: any) => {
+          const { ano, semestre } = splitPeriodo(r.periodo)
+          return [
             r.matricula,
             r.nomeAluno,
-            r.emailAluno || "",
-            r.situacaoLyceum || "",
-            r.statusMatricula,
-            r.bloqueioLancamento ? "SIM" : "NÃO",
+            r.codDisciplina || r.codigoDisciplina || "",
+            r.codTurma || r.turmaId || r.turma,
+            ano,
+            semestre,
             formatCsvGrade(r.va1Nota),
-            r.va1Status,
             formatCsvGrade(r.va2Nota),
-            r.va2Status,
             formatCsvGrade(r.va3Nota),
-            r.va3Status,
-            formatCsvGrade(r.mediaFinalNota),
-            r.statusConsolidacao,
-            r.divergenciaMotivo || "",
           ]
             .map(escapeCsvCell)
-            .join(";"),
-        ),
+            .join(";")
+        }),
       ]
 
       const blob = new Blob(["\uFEFF" + csvLines.join("\r\n")], {

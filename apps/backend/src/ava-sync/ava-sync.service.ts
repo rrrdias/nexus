@@ -808,6 +808,82 @@ export class AvaSyncService implements OnModuleInit {
     }
   }
 
+  /**
+   * Sincroniza os relatórios de notas (dfr.json) no Moodle para a unidade
+   * selecionada na Integração de Notas (uni, uniego, raizes, florence/eefn),
+   * ou para todas as 4 unidades caso nenhuma seja informada.
+   */
+  async syncGradesForAcademicUnit(
+    instituicao?: string,
+    onProgress?: (progress: number, step: string) => Promise<void>,
+  ): Promise<{ syncedUnits: string[]; results: any[] }> {
+    const norm = (instituicao || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    let targetSources: string[];
+    if (!norm) {
+      targetSources = ['uni', 'uniego', 'raizes', 'eefn'];
+    } else if (norm.includes('florence') || norm.includes('eefn')) {
+      targetSources = ['eefn'];
+    } else if (norm.includes('uniego') || norm.includes('faego')) {
+      targetSources = ['uniego'];
+    } else if (norm.includes('raizes')) {
+      targetSources = ['raizes'];
+    } else if (norm === 'uni' || norm.includes('unievang')) {
+      targetSources = ['uni'];
+    } else {
+      targetSources = [norm];
+    }
+
+    const tasks = getAvaMoodleSyncTasks().filter(
+      (t) =>
+        t.type === 'grades' &&
+        targetSources.includes(t.name) &&
+        Boolean(t.get),
+    );
+
+    const results: any[] = [];
+    const syncedUnits: string[] = [];
+
+    for (let i = 0; i < tasks.length; i++) {
+      const task = tasks[i];
+      try {
+        const res = await this.syncGrades(
+          task.name,
+          task.get,
+          task.att,
+          onProgress
+            ? async (pct, step) => {
+                const base = Math.round((i / tasks.length) * 100);
+                const span = Math.round(100 / tasks.length);
+                const scaled = Math.min(
+                  100,
+                  base + Math.round((pct / 100) * span),
+                );
+                await onProgress(scaled, step);
+              }
+            : undefined,
+        );
+        results.push(res);
+        syncedUnits.push(task.name);
+      } catch (err: any) {
+        this.logger.warn(
+          `[SYNC] Falha ao atualizar notas do Moodle (${task.name}) antes da correlação: ${err?.message || err}`,
+        );
+        results.push({
+          source: `${task.name}_grades`,
+          status: 'error',
+          reason: err?.message || 'Erro ao buscar notas no Moodle',
+        });
+      }
+    }
+
+    return { syncedUnits, results };
+  }
+
   async syncProgress(
     institution: string,
     getUrl: string | undefined,
